@@ -14,7 +14,7 @@ namespace OSFDefeat::DefeatContext
     [[nodiscard]] RE::Actor* GetLastPlayerAggressor();
     [[nodiscard]] RE::TESObjectWEAP* GetLastPlayerEquippedWeapon();
     [[nodiscard]] std::string GetLastPlayerConsequenceId();
-    [[nodiscard]] std::string GetLastPlayerConsequenceName();
+    [[nodiscard]] std::string GetLastPlayerConsequenceDisplayName();
     [[nodiscard]] std::string GetLastPlayerConsequenceQuest();
     [[nodiscard]] float GetLastPlayerAutoRecoveryDelaySeconds();
     [[nodiscard]] bool IsLastPlayerRecoveryHeld();

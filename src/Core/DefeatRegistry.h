@@ -44,6 +44,14 @@ namespace OSFDefeat
 		std::atomic<DefeatCause> cause{ DefeatCause::kNone };  // how they went down (persisted); write-once at defeat
 		ActorStateSnapshot       priorState;  // game-thread only; Save is serialized by RuntimeMutation
 
+		// Health the actor comes back with, as a share of its permanent maximum (persisted).
+		// 1.0 is the framework default: recovery restores full Health. A consequence's
+		// recoveryHealthFraction seeds it at defeat time and content may rewrite it mid-scene to pick
+		// its ending ("released still bleeding"). The watchdog and ForceRecoverAll reset it to 1.0, so
+		// a safety recovery never hands back a wounded actor. The fatal exit ignores it entirely —
+		// that path writes no Health at all.
+		std::atomic<float> recoveryHealthFraction{ 1.0f };
+
 		// Defeat lease (persisted). A recovery hold (autoRecoverAtDay <= 0) may be leased by a
 		// content consumer: leaseHolderId identifies it and leaseExpiresAtDay is the absolute
 		// game-day watchdog deadline — if it lapses without an

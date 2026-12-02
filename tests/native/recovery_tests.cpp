@@ -6,9 +6,8 @@ TEST(timer_validation_and_legacy_hold_semantics) {
     CHECK(!Recovery::ScheduleAutomatic(&actor,5)); CHECK(!Recovery::Hold(nullptr)); CHECK(Recovery::SecondsRemaining(&actor)==0);
     CHECK(Defeat::DefeatActor(&actor,nullptr));
     for(float invalid : {0.0f,-1.0f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()}) CHECK(!Recovery::ScheduleAutomatic(&actor,invalid));
-    CHECK(Recovery::SetTimer(&actor,0)); CHECK(Recovery::SecondsRemaining(&actor)==-1);
-    CHECK(Recovery::SetTimer(&actor,-1)); CHECK(!Recovery::SetTimer(&actor,std::numeric_limits<float>::quiet_NaN()));
-    CHECK(Recovery::SetTimer(&actor,5)); CHECK(Near(Recovery::SecondsRemaining(&actor),5));
+    CHECK(Recovery::Hold(&actor)); CHECK(Recovery::SecondsRemaining(&actor)==-1);
+    CHECK(Recovery::ScheduleAutomatic(&actor,5)); CHECK(Near(Recovery::SecondsRemaining(&actor),5));
 }
 TEST(deadline_uses_game_time_scale_and_minimum_one_second) {
     calendar.day=2; calendar.scale=40;
@@ -48,7 +47,7 @@ TEST(leased_npc_watchdog_clears_capture_and_watchdog_can_be_disabled) {
     RE::Actor actor(1); Add(actor); CHECK(Capture::CaptureActor(&actor,nullptr)); CHECK(Recovery::AcquireLease(&actor,"content",5));
     calendar.day=DefeatRegistry::Get(1)->leaseExpiresAtDay; Recovery::Tick();
     CHECK(!Defeat::IsDefeated(&actor)); CHECK(!Capture::IsCaptive(&actor)); CHECK(!Engine::HasCaptiveFactionApplied(actor));
-    Write("Settings/a.json",{{"version",3},{"watchdogSeconds",0}}); Config::Load();
+    Write("Settings/a.json",{{"version",1},{"watchdogSeconds",0}}); Config::Load();
     RE::PlayerCharacter player; Add(player); CHECK(Defeat::DefeatActor(&player,nullptr));
     CHECK(Recovery::AcquireLease(&player,"content",0)); Recovery::Tick(); CHECK(DefeatRegistry::Get(0x14)->leaseExpiresAtDay==0);
     CHECK(Recovery::AcquireLease(&player,"content",5)); CHECK(DefeatRegistry::Get(0x14)->leaseExpiresAtDay>calendar.day);
@@ -88,4 +87,12 @@ TEST(truce_emergency_cleanup_retries_unresolved_actor_and_healthy_cleanup) {
     Add(actor); Recovery::Tick(); CHECK(!Truce::IsActive(1)); CHECK(!Engine::HasCaptiveFactionApplied(actor));
     CHECK(Defeat::DefeatActor(&actor,nullptr)); CHECK(Defeat::RecoverActor(&actor,true,30));
     Defeat::ForceRecoverAll(); CHECK(Truce::Snapshot().empty()); CHECK(Engine::SnapshotCaptiveFactions().empty());
+}
+TEST(watchdog_force_recovery_discards_a_wounded_release_request) {
+    RE::Actor actor(1); Add(actor); CHECK(Defeat::DefeatActor(&actor,nullptr));
+    CHECK(Recovery::AcquireLease(&actor,"pack",1));
+    DefeatRegistry::Get(1)->recoveryHealthFraction.store(0.1f);
+    calendar.day+=10.0f; Recovery::Tick();
+    CHECK(!Defeat::IsDefeated(&actor));
+    CHECK(restoredHealthFraction==1.0f);  // the scene never reached its ending; hand back a whole actor
 }

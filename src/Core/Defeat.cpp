@@ -5,6 +5,7 @@
 #include "Core/Capture.h"
 #include "Core/Events.h"
 #include "Core/GameTime.h"
+#include "Core/PlayerDefeat.h"
 #include "Core/Presentation.h"
 #include "Core/RuntimeMutation.h"
 #include "Core/Truce.h"
@@ -16,6 +17,12 @@ namespace OSFDefeat::Defeat
     {
         std::map<FormID, bool> g_aiSuspensions;  // actor ID -> AI-enabled state before OSF suspended it
         std::shared_mutex g_aiSuspensionsLock;
+
+        // The fatal exit leaves its vanilla-lethality window open for a moment rather than clearing
+        // it: the Health write may not retire the actor on this very frame, and further incoming hits
+        // on an actor the framework has deliberately released should land, not re-defeat it. The
+        // window lapses on its own, so nothing has to remember to close it.
+        constexpr float kFatalExitLethalityWindowSeconds = 3.0f;
     }
 
     bool DefeatActor(RE::Actor* a_victim, RE::Actor* a_aggressor, DefeatCause a_cause)
@@ -84,6 +91,45 @@ namespace OSFDefeat::Defeat
         return true;
     }
 
+    bool KillDefeatedActor(RE::Actor* a_actor, RE::Actor* a_killer)
+    {
+        std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
+        if (!a_actor || Engine::IsDead(*a_actor)) {
+            return false;
+        }
+
+        const FormID id = a_actor->GetFormID();
+        auto data = DefeatRegistry::Get(id);
+        if (!data) {
+            return false;  // not defeated: nothing to hand back, and the vanilla kill already works
+        }
+        if (!a_actor->IsPlayerRef() && (data->priorState.actorEssential || data->priorState.baseEssential)) {
+            REX::WARN("[OSFDefeat] fatal exit refused for {:08X}: the actor was essential before its defeat", id);
+            return false;
+        }
+
+        const FormID killerId = a_killer ? a_killer->GetFormID() : 0;
+        // Same ordering as recovery: leave the registry under the mutation lock before any engine
+        // call, so the watchdog, a second verb call and the damage hook all agree this actor is no
+        // longer framework-owned before its state starts changing.
+        DefeatRegistry::Remove(id);
+        Truce::End(*a_actor);
+        Engine::RestoreStateForFatalExit(*a_actor, *data);
+        if (a_actor->IsPlayerRef()) {
+            Presentation::ClearPlayerDown();  // stop the cower + release the lock + restore camera
+        }
+        ResumeAI(a_actor);
+        Capture::NotifyRecovered(id);  // a dead captive is no longer a captive
+
+        // Death prevention is off for this actor now. The resist window is the framework's own
+        // vanilla-lethality seam, so the clamp passes this damage through instead of re-defeating.
+        PlayerDefeat::SetResistWindow(a_actor, kFatalExitLethalityWindowSeconds);
+        const bool applied = Engine::ApplyLethalHealthDamage(*a_actor, a_killer);
+        REX::INFO("[OSFDefeat] fatal exit for {:08X} (killer {:08X}): lethal Health damage {}", id, killerId,
+            applied ? "applied" : "unavailable (Health gauge unresolved)");
+        return applied;
+    }
+
     std::size_t ForceRecoverAll()
     {
         std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
@@ -91,6 +137,11 @@ namespace OSFDefeat::Defeat
         std::size_t recovered = 0;
         for (const auto id : DefeatRegistry::Snapshot()) {
             if (auto* const actor = RE::TESForm::LookupByID<RE::Actor>(id)) {
+                if (auto data = DefeatRegistry::Get(id)) {
+                    // The unstick verb never leaves a wounded actor behind, whatever share the
+                    // consequence that put them down had asked recovery to return them on.
+                    data->recoveryHealthFraction.store(1.0f, std::memory_order_relaxed);
+                }
                 if (RecoverActor(actor, true)) {
                     ++recovered;
                 }
@@ -99,7 +150,7 @@ namespace OSFDefeat::Defeat
             }
         }
 
-        // Resume AI for actors that were never registry entries (legacy PacifyActor without defeat).
+        // Resume AI for actors that were never registry entries (SuspendActorAI without a defeat).
         std::vector<FormID> suspendedActorIds;
         {
             std::shared_lock lock{ g_aiSuspensionsLock };
@@ -173,7 +224,8 @@ namespace OSFDefeat::Defeat
     }
 
     void RestoreFromSave(FormID a_id, float a_registeredDay, FormID a_aggressor, float a_autoRecoverAtDay,
-        float a_leaseExpiresAtDay, std::string a_leaseHolderId, DefeatCause a_cause, ActorStateSnapshot a_priorState)
+        float a_leaseExpiresAtDay, std::string a_leaseHolderId, DefeatCause a_cause, ActorStateSnapshot a_priorState,
+        float a_recoveryHealthFraction)
     {
         std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
         auto data = DefeatRegistry::Add(a_id, a_registeredDay, a_aggressor, a_autoRecoverAtDay);
@@ -182,6 +234,7 @@ namespace OSFDefeat::Defeat
             data->SetLeaseHolderId(std::move(a_leaseHolderId));
             data->cause = a_cause;
             data->priorState = a_priorState;
+            data->recoveryHealthFraction.store(a_recoveryHealthFraction, std::memory_order_relaxed);
             // Re-apply down-state on load. The flag writes are safe on an unloaded actor; the Set3D
             // hook re-asserts again once its 3D (re)builds, so this covers both loaded and unloaded.
             if (auto* const actor = RE::TESForm::LookupByID<RE::Actor>(a_id)) {

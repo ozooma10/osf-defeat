@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 1,
   "id": "osfdefeat.default.down_then_recover",
   "displayName": "Down Then Recover",
   "priority": 0,
@@ -13,6 +13,9 @@
   //   "oncePerLocation": false, at most once per cell per session
   //   "domain": "onfoot",       "ship" is reserved for the ship-defeat milestone
   //   "leaseTimeoutSeconds": 0.0, watchdog deadline when recoveryMode is "held" (0 = settings watchdogSeconds)
+  //   "recoveryHealthFraction": 1.0, share of max Health recovery returns, in (0, 1] (0.1 = released
+  //                             still bleeding). For an ending the player does not survive, call
+  //                             OSFDefeat.KillDefeatedActor from the consequence instead.
   "enabled": true,
   "domain": "onfoot"
 }

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 1,
 
   // Central user tuning: override any installed consequence by its stable "id", without editing
   // the pack's own files (which mod managers overwrite on update). Supported per-consequence

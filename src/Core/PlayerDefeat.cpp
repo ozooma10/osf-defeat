@@ -456,6 +456,9 @@ namespace OSFDefeat::PlayerDefeat
         g_imminentSignaled.store(false);          // re-arm the defeat-imminent signal for the next fight
 
         if (auto data = DefeatRegistry::Get(player->GetFormID())) {
+            // Seed the share of Health recovery hands back. Content may rewrite it mid-scene once it
+            // knows which ending it is playing; the watchdog resets it if the scene never gets there.
+            data->recoveryHealthFraction.store(consequence.recoveryHealthFraction, std::memory_order_relaxed);
             if (consequence.HoldsRecovery()) {
                 // Held for content: the consequence owns the down-state and must end it via
                 // RecoverActor (or ScheduleAutomaticRecovery / ReleaseDefeatLease). The lease is armed on its

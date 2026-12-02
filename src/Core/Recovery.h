@@ -11,9 +11,6 @@ namespace OSFDefeat::Recovery
     bool Hold(RE::Actor* a_actor);
     [[nodiscard]] float SecondsRemaining(RE::Actor* a_actor);
 
-    // Compatibility implementation for the original overloaded Papyrus SetRecoveryTimer verb.
-    bool SetTimer(RE::Actor* a_actor, float a_seconds);
-
     // Every lease implies a recovery hold. Re-acquiring with the same holder ID extends its
     // watchdog deadline; a different live holder is refused. Explicit recovery overrides a lease.
     bool AcquireLease(RE::Actor* a_actor, std::string_view a_holderId, float a_timeoutSeconds);

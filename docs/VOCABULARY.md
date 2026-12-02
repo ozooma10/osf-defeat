@@ -1,6 +1,6 @@
 # OSF Defeat domain vocabulary
 
-This document is the naming contract for code, JSON, Papyrus, logs, tests, and user-facing documentation. New work uses the canonical terms below. Compatibility names remain supported only at explicit boundaries and must be described as legacy aliases.
+This document is the naming contract for code, JSON, Papyrus, logs, tests, and user-facing documentation. Every name below is canonical and is the only name for its concept. OSF Defeat is pre-release and carries **no compatibility aliases**: there is one name per verb, one JSON key per setting, and every authored format is at version 1. A rename changes the name everywhere and the old one stops existing.
 
 | Canonical term | Meaning | Do not use for new work |
 |---|---|---|
@@ -10,6 +10,8 @@ This document is the naming contract for code, JSON, Papyrus, logs, tests, and u
 | recovery | Ending the down-state and restoring framework-owned actor state | rescue, release |
 | automatic recovery delay | Real-time delay before framework recovery begins | recovery duration, recovery seconds |
 | recovery hold | A defeated actor with no automatic recovery deadline | indefinite recovery, owned state |
+| recovery health fraction | Share of permanent maximum Health recovery hands the actor back, in (0, 1] | recovery health, health percent |
+| fatal exit | Ending a defeat by releasing death prevention and letting the engine commit the actor's death | fatal recovery, kill recovery, bad end |
 | defeat lease | Exclusive consumer ownership of a recovery hold, bounded by the watchdog | claim, ownership lease |
 | lease holder ID | Stable consumer identifier that owns a defeat lease | owner, consequence name |
 | lease timeout | Watchdog duration for a defeat lease | maximum hold, max hold |
@@ -25,42 +27,29 @@ This document is the naming contract for code, JSON, Papyrus, logs, tests, and u
 | capture relationship | Persistent captor-to-captive content relationship | capture record, claim |
 | runtime mutation guard | Mutex and epoch used to serialize or invalidate runtime mutations | runtime state |
 
-`victim` remains valid only as a role name where it is paired with `aggressor`, such as consequence conditions and the legacy actor-event callback signature. `captive` and `captor` remain the canonical roles within a capture relationship.
+`victim` remains valid only as a role name where it is paired with `aggressor`, such as consequence conditions and the actor-event callback signature. `captive` and `captor` remain the canonical roles within a capture relationship.
 
-## Public compatibility aliases
+## Versioned formats
 
-The following names are retained so existing compiled Papyrus consumers, version 1/2 JSON, installed configuration, and saves continue to work. They are not canonical authoring names.
+Every authored and persisted format is at **version 1**, and only version 1 is read:
 
-| Legacy name | Canonical replacement |
+| Format | Version field |
 |---|---|
-| `RescueActor` | `RecoverActor` |
-| `PacifyActor` | `SuspendActorAI` |
-| `ReleaseActor` | `ResumeActorAI` |
-| `IsPacified` | `IsActorAISuspended` |
-| `ClaimDefeat` | `AcquireDefeatLease` |
-| `ReleaseClaim` | `ReleaseDefeatLease` |
-| `GetClaimOwner` | `GetDefeatLeaseHolder` |
-| `GetLastPlayerParticipants` | `GetLastPlayerRecentHostileAttackers` |
-| `GetLastPlayerConsequenceName` | `GetLastPlayerConsequenceId` for identity, or the legacy function only when display text is wanted |
-| `GetLastPlayerRecoverySeconds` | `GetLastPlayerAutoRecoveryDelaySeconds` plus `IsLastPlayerRecoveryHeld` |
-| `SetRecoveryTimer(actor, positive)` | `ScheduleAutomaticRecovery` |
-| `SetRecoveryTimer(actor, non-positive)` | `HoldRecovery` |
-| `GetRecoverySecondsRemaining` | `GetAutomaticRecoverySecondsRemaining` |
-| consequence JSON `name` | `id` and `displayName` in schema v3 |
-| `recoverySeconds` | `autoRecoveryDelaySeconds` in schema v3 |
-| settings `defaultRecoverySeconds` | `defaultAutoRecoveryDelaySeconds` |
-| `holdRecovery` | `recoveryMode: "held"` in schema v3 |
-| `maxHoldSeconds` | `leaseTimeoutSeconds` in schema v3 |
-| settings `factionPacify` | `applyCaptiveFactionOnPlayerDefeat` |
-| settings `participantScanRadius` | `recentHostileAttackerRadius` |
-| `SFSE/OSFDefeat/Validation` | `SFSE/OSFDefeat/Settings` |
+| Consequence JSON (`SFSE/OSFDefeat/Consequences/Player/*.json`) | `"version": 1` |
+| Framework settings (`SFSE/OSFDefeat/Settings/*.json`) | `"version": 1` |
+| User overrides (`SFSE/OSFDefeat/Overrides.json`) | `"version": 1` |
+| Co-save records (defeated, captive faction, capture relationship, AI suspension, truce) | record version `1` |
 
-Schema v1/v2 consequence files, both settings-directory names, and all legacy JSON keys remain readable. When both settings directories exist, legacy `Validation` files load first and explicitly authored canonical `Settings` keys override them. The shipped canonical default is a non-applying template, so installing an update does not erase legacy user choices. Persistence record FourCCs and binary layouts are intentionally unchanged; their old mnemonics are an implementation-history detail, not a migration mechanism.
+A file or record at any other version is refused with a logged reason rather than guessed at. Until
+the first release, a format change edits version 1 in place and updates every shipped file with it;
+there is no migration path to maintain and no second reader to keep alive. Settings load from
+`SFSE/OSFDefeat/Settings` only, and consequences are matched by `id` only — `displayName` is
+presentation and never identity.
 
 ## Naming rules for new changes
 
 1. Name a type for the concept it stores, not the operation that created it: `ActiveDefeat`, `CaptureRelationshipRecord`, `AISuspensionRecord`.
-2. Put units in duration and deadline names: `autoRecoveryDelaySeconds`, `leaseTimeoutSeconds`, `autoRecoverAtDay`, `leaseExpiresAtDay`.
+2. Put units in duration and deadline names: `autoRecoveryDelaySeconds`, `leaseTimeoutSeconds`, `autoRecoverAtDay`, `leaseExpiresAtDay`. A share of a maximum is named `...Fraction` and is always in (0, 1]: `recoveryHealthFraction`, `imminentHealthFraction`.
 3. Separate stable identity from presentation: `id` is machine-facing and `displayName` is user-facing.
-4. Use `recover` only for ending defeat, `resume` only for AI processing, `release` only for relinquishing a lease or capture relationship, and `remove` for faction membership.
+4. Use `recover` only for ending a defeat with the actor alive, `resume` only for AI processing, `release` only for relinquishing a lease or capture relationship, and `remove` for faction membership. Ending a defeat in the actor's death is the **fatal exit** (`KillDefeatedActor`), never a kind of recovery.
 5. Keep the module boundary literal: `PlayerDefeat` owns interception and player consequence orchestration; `Recovery` owns actor-generic timers, holds, leases, and the watchdog.

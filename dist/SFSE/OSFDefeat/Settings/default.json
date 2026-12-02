@@ -1,8 +1,8 @@
 {
-  "version": 3,
+  "version": 1,
 
-  "// This is a non-applying template so an existing Validation/default.json keeps its user-edited values during upgrade.": true,
-  "// Remove the leading // and space from any key you want this canonical Settings file to override.": true,
+  "// This is a non-applying template, so installing an update never overwrites a user's edited values.": true,
+  "// Remove the leading // and space from any key you want this file to set.": true,
 
   "// processingEnabled": true,
   "// disableInScenes": false,

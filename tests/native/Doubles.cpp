@@ -14,10 +14,26 @@ namespace OSFDefeat::Engine {
         if (!data.priorState.valid) { data.priorState.valid = true; data.priorState.aiEnabled = actor.boolBits.enabled; }
     }
     void StopCombat(RE::Actor&) {}
-    void RestoreState(RE::Actor& actor, const ActiveDefeat&, bool preserveFaction) {
+    void RestoreState(RE::Actor& actor, const ActiveDefeat& data, bool preserveFaction) {
         ++Test::restoreCalls;
+        Test::restoredHealthFraction = data.recoveryHealthFraction.load();
         if (!preserveFaction) RemoveCaptiveFaction(actor);
         if (Test::onRestore) Test::onRestore(actor);
+    }
+    // Fatal exit: the same ownership hand-back, minus any Health write. Recording the fraction it
+    // did NOT consume lets a test prove the distinction from RestoreState.
+    void RestoreStateForFatalExit(RE::Actor& actor, const ActiveDefeat&, bool preserveFaction) {
+        ++Test::fatalRestoreCalls;
+        if (!preserveFaction) RemoveCaptiveFaction(actor);
+        if (Test::onRestore) Test::onRestore(actor);
+    }
+    bool ApplyLethalHealthDamage(RE::Actor& actor, RE::TESObjectREFR* source) {
+        ++Test::lethalDamageCalls;
+        Test::lethalDamageKiller = source ? source->id : 0;
+        if (!Test::lethalDamageAvailable) return false;
+        actor.health = 0.0f;
+        actor.dead = actor.cachedDead = true;
+        return true;
     }
     bool IsCaptiveFactionAvailable() { return Test::factionAvailable; }
     bool ApplyCaptiveFaction(RE::Actor& actor) {
@@ -58,6 +74,8 @@ namespace Test {
         primaryWeaponID=0; onShow={};
         factionAvailable = factionApplyWorks = true; preexistingFactions.clear(); onRestore = {}; onOriginalDamage = {};
         downCalls = restoreCalls = showCalls = clearCalls = reassertCalls = resetCalls = 0;
+        fatalRestoreCalls = lethalDamageCalls = 0; lethalDamageKiller = 0;
+        lethalDamageAvailable = true; restoredHealthFraction = 0.0f;
         TestEngine::logs.clear(); TestEngine::moduleAvailable = true; TestEngine::persistenceExport = nullptr;
         const auto root = Config::RootPath();
         if (root != sandbox / "Data" / "SFSE" / "OSFDefeat") throw std::runtime_error("Fixture path escaped sandbox");

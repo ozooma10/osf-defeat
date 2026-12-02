@@ -26,8 +26,8 @@ When an actor would take a lethal Health hit, OSF Defeat clamps the damage befor
   resist window…) logs its reason; `explainDecisions` adds NPC passthroughs and full
   consequence-selection detail (per-consequence filter reasons + the priority/weight roll).
 - Player defeated/recovered/consequence-started Papyrus events.
-- Framework settings and player consequences under `Data/SFSE/OSFDefeat/` (schema v3 separates stable
-  `id` from `displayName` and uses explicit recovery/lease terms; v1/v2 files remain valid).
+- Framework settings and player consequences under `Data/SFSE/OSFDefeat/` (`"version": 1`, with
+  stable `id` separate from `displayName`).
 - Central `Overrides.json`: users tune any installed consequence (enabled/weight/priority) by stable ID
   in one file, without editing pack files.
 - `ReloadJSON` Papyrus helper to hot-reload settings/consequence/override JSON without a restart.
@@ -44,7 +44,7 @@ When an actor would take a lethal Health hit, OSF Defeat clamps the damage befor
 | `Core/Decision` | Robot/turret classification + hostility, for NPC routing and the auto-defeat gate. |
 | `Core/Reattach` | `Actor::Set3D` hook that re-asserts down-state on 3D reload. |
 | `Core/Consequence` | Loads and selects player consequence JSON. |
-| `Core/Config` | Loads global framework settings, with legacy `Validation` directory support. |
+| `Core/Config` | Loads global framework settings from `SFSE/OSFDefeat/Settings`. |
 | `Core/Eligibility` | Decides whether an actor pair may enter defeat. |
 | `Core/DefeatRegistry` | Thread-safe active-defeat store. |
 | `Core/Defeat` | Defeat/recovery and AI-suspension verbs. |
@@ -67,12 +67,12 @@ Default files ship in `dist/SFSE/OSFDefeat` and deploy to `SFSE/OSFDefeat`.
 At runtime, settings, consequences, and overrides use `<Starfield.exe directory>/Data/SFSE/OSFDefeat`.
 MO2 supplies installed mod content through that game's virtual `Data` directory.
 
-Framework settings example (`Settings/default.json`, v3). The shipped file comments these keys out
-so legacy user settings survive an upgrade; remove the `// ` prefix from keys you want to set:
+Framework settings example (`Settings/default.json`). The shipped file comments these keys out so an
+update never overwrites a user's choices; remove the `// ` prefix from keys you want to set:
 
 ```json
 {
-  "version": 3,
+  "version": 1,
   "processingEnabled": true,
   "disableInScenes": false,
   "defaultAutoRecoveryDelaySeconds": 8.0,
@@ -87,16 +87,17 @@ so legacy user settings survive an upgrade; remove the `// ` prefix from keys yo
 }
 ```
 
-Player consequence example (v3):
+Player consequence example:
 
 ```json
 {
-  "version": 3,
+  "version": 1,
   "id": "example.down_then_recover",
   "displayName": "Down Then Recover",
   "priority": 0,
   "weight": 1,
   "autoRecoveryDelaySeconds": 8.0,
+  "recoveryHealthFraction": 1.0,
   "recoveryMode": "automatic",
   "enabled": true,
   "cooldownSeconds": 0.0,
@@ -104,6 +105,11 @@ Player consequence example (v3):
   "domain": "onfoot"
 }
 ```
+
+A defeat ends one of two ways: `RecoverActor` brings the actor back on `recoveryHealthFraction` of
+their maximum Health (`1.0` = full, the default), and `KillDefeatedActor` is the **fatal exit** that
+releases death prevention and lets the engine commit the death the clamp stopped — for executions,
+hazard deaths and any ending the victim is not meant to survive.
 
 Selection filters first (disabled, off-domain, cooldown, once-per-location, conditions), then the
 highest `priority` tier wins with weighted random among ties. A resolving `quest` token gets
@@ -164,7 +170,7 @@ Actor[] Function GetLastPlayerRecentHostileAttackers() global native
 Function ReloadJSON() global native
 ```
 
-Registered receivers should implement `OnPlayerDefeated()`, `OnPlayerConsequenceStarted()`, and/or `OnPlayerRecovered()`. Consequence receivers should use the `GetLastPlayer*` functions to read the selected consequence context. Legacy rescue/pacify/claim/timer/context functions and v1/v2 JSON keys remain compatibility aliases; see [the vocabulary contract](docs/VOCABULARY.md) and `docs/papyrus-api.md`.
+Registered receivers should implement `OnPlayerDefeated()`, `OnPlayerConsequenceStarted()`, and/or `OnPlayerRecovered()`. Consequence receivers should use the `GetLastPlayer*` functions to read the selected consequence context. OSF Defeat is pre-release and ships no compatibility aliases: one name per verb, every authored format at `"version": 1`. See [the vocabulary contract](docs/VOCABULARY.md) and `docs/papyrus-api.md`.
 
 ## Automated tests
 

@@ -74,7 +74,7 @@ namespace OSFDefeat::DefeatContext
         return g_playerContext.consequenceId;
     }
 
-    std::string GetLastPlayerConsequenceName()
+    std::string GetLastPlayerConsequenceDisplayName()
     {
         std::shared_lock lock{ g_lock };
         return g_playerContext.consequenceDisplayName;

@@ -54,7 +54,7 @@ TEST(old_save_callbacks_cannot_defeat_player_or_clear_new_pending_latch) {
 }
 TEST(null_aggressor_falls_back_to_combat_target_and_stages_context_before_quest) {
     World w; w.player.combatTarget=&w.enemy;
-    Write("Consequences/Player/a.json",{{"version",3},{"id","held"},{"quest","Quest"},{"recoveryMode","held"},{"leaseTimeoutSeconds",10}});
+    Write("Consequences/Player/a.json",{{"version",1},{"id","held"},{"quest","Quest"},{"recoveryMode","held"},{"leaseTimeoutSeconds",10}});
     Consequence::Load(); Hit(w.player,-100); w.Drain();
     CHECK(DefeatContext::GetLastPlayerAggressor()==&w.enemy); CHECK(questContextAtStart=="held" && startedQuest=="Quest");
     CHECK(Recovery::GetLeaseHolder(&w.player)=="consequence:held"); CHECK(Recovery::SecondsRemaining(&w.player)==-1);
@@ -77,12 +77,12 @@ TEST(resist_validation_clear_expiry_and_defeated_actor_refusal) {
 }
 TEST(npc_auto_defeat_is_opt_in_and_filters_hostility_and_robots) {
     World w; Hit(w.enemy,-100); CHECK(w.enemy.health==0);
-    Write("Settings/a.json",{{"version",3},{"npcAutoDefeat",true}}); Config::Load();
+    Write("Settings/a.json",{{"version",1},{"npcAutoDefeat",true}}); Config::Load();
     w.enemy.health=100; w.enemy.hostile.clear(); Hit(w.enemy,-100); CHECK(w.enemy.health==0);
     w.enemy.hostile.insert(&w.player); w.enemy.health=100;
     RE::BGSKeyword robot; robot.id=3; Add(robot,"ActorTypeRobot"); Decision::Initialize(); w.enemy.keywords.insert(&robot);
     Hit(w.enemy,-100); CHECK(w.enemy.health==0);
-    Write("Settings/a.json",{{"version",3},{"npcAutoDefeat",true},{"npcAutoDefeatIncludeRobots",true}}); Config::Reload();
+    Write("Settings/a.json",{{"version",1},{"npcAutoDefeat",true},{"npcAutoDefeatIncludeRobots",true}}); Config::Reload();
     w.enemy.health=100; Hit(w.enemy,-100,&w.player); CHECK(w.enemy.health==5); w.Drain();
     CHECK(Defeat::GetDefeatCause(&w.enemy)==DefeatCause::kHealth); CHECK(Recovery::SecondsRemaining(&w.enemy)>0);
 }

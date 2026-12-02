@@ -27,7 +27,7 @@ defaulter. That is the framework's guarantee that a broken scene can never stran
 
 ```json
 {
-  "version": 3,
+  "version": 1,
   "id": "osfsurrender.human_scene",
   "displayName": "OSF Surrender Human Scene",
   "priority": 100,

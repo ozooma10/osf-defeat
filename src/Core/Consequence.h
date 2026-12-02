@@ -8,8 +8,8 @@
 namespace OSFDefeat::Consequence
 {
     // Defeat domains. "onfoot" is the only live domain; "ship" is schema-reserved for the ship
-    // defeat milestone — authoring it today parses cleanly but the consequence never competes, so
-    // legacy and v3 content packs stay forward-compatible when the ship domain lands.
+    // defeat milestone — authoring it today parses cleanly but the consequence never competes, so a
+    // pack written for the ship domain stays inert until that milestone lands.
     enum class Domain
     {
         kOnFoot,
@@ -29,6 +29,10 @@ namespace OSFDefeat::Consequence
         int priority{ 0 };
         int weight{ 1 };
         float autoRecoveryDelaySeconds{ 8.0f };
+        // Share of permanent max Health the victim is recovered on: 1.0 = full (the framework
+        // default), 0.1 = released still bleeding. Clamped to (0, 1]; a fatal ending is the fatal
+        // exit (KillDefeatedActor), not a fraction of zero.
+        float recoveryHealthFraction{ 1.0f };
         std::optional<std::string> quest;
         bool startQuest{ true };       // dispatch Quest.Start on the resolved `quest` token
         RecoveryMode recoveryMode{ RecoveryMode::kAutomatic };

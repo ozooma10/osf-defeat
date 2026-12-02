@@ -81,7 +81,7 @@ backup and deployment receipt are in the Animation repository at
 
 **Profile.** Enable `OSF Defeat`, `OSF Defeat - Basic Consequences`, `OSFDefeatBasic.esm` and
 OSF Animation, then load a throwaway save. Add a settings file such as
-`SFSE/OSFDefeat/Settings/zz-explain.json` containing `{"version": 3, "explainDecisions": true}`
+`SFSE/OSFDefeat/Settings/zz-explain.json` containing `{"version": 1, "explainDecisions": true}`
 so every selection is logged. Turn god mode off and do not fight back.
 
 **Evidence.** Watch `Documents/My Games/Starfield/SFSE/Logs/OSF Defeat.log` for these lines.
@@ -188,10 +188,13 @@ between steps: queued operations and recovery need gameplay to advance. A native
    and no captives. Wait several seconds to ensure the cower scene does not restart.
 
 6. **Focused API checks, using a registered content/test script.** The console capture helper does
-   not exercise event subscriptions or the legacy timer wrapper. On a defeated actor with no
-   competing recovery consumer, call `SetRecoveryTimer(actor, 0.0)` and then `-1.0`: each should
-   hold recovery (`GetAutomaticRecoverySecondsRemaining` returns `-1`). Calling it with `5.0`
-   should start a countdown and recover after about five seconds of unpaused gameplay. For watchdog
+   not exercise event subscriptions. On a defeated actor with no
+   competing recovery consumer, call `HoldRecovery(actor)`: recovery should hold
+   (`GetAutomaticRecoverySecondsRemaining` returns `-1`). `ScheduleAutomaticRecovery(actor, 5.0)`
+   should start a countdown and recover after about five seconds of unpaused gameplay. Set
+   `SetRecoveryHealthFraction(actor, 0.1)` before that recovery and confirm the actor comes back at
+   roughly a tenth of maximum Health; then defeat again, call `KillDefeatedActor(actor, killer)`, and
+   confirm the actor actually dies with no recovered callback. For watchdog
    coverage, acquire a short lease with `AcquireDefeatLease(actor, "cleanup-test", 10.0)`, confirm
    the holder, and leave it unreleased: expect force-recovery and a watchdog log. Register actual
    defeated/recovered callbacks and verify delivery, then unregister and verify delivery stops;

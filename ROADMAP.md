@@ -7,7 +7,7 @@ evidence toward release; they do not mean the release gates below are complete.
 ## Purpose
 
 **Give Starfield content mods a dependable way to turn defeat into different kinds
-of gameplay without each author rebuilding death prevention, recovery, and compatibility.**
+of gameplay without each author rebuilding death prevention, recovery, and consequence handoff.**
 
 OSF Defeat is the framework. Shadows is an optional content pack built on its public
 API, with its own gameplay decisions, validation, and release schedule. The framework
@@ -61,7 +61,7 @@ feature being useful to Shadows does not by itself make its gameplay policy a co
 | **Player consequence selection** | Stable IDs, enabled/priority/weight, actor keyword/faction and cause conditions, cooldowns, once-per-cell behavior, user overrides, JSON reload, and safe fallback when nothing is eligible. |
 | **Handoff and context** | Optional quest start, player and actor callbacks, existing context getters, and conservative actor-reservation queries. Authors confirm resulting state before dependent actions; native mutation return values indicate request acceptance. |
 | **Persistence and cleanup** | Save/load and 3D reattachment of framework state; no work from a previous save mutating a new one; ownership-aware cleanup, with unresolved references retained and reported for retry. |
-| **Author and user support** | Versioned JSON/Papyrus contract, existing compatibility aliases, clear logs, exact dependency/support matrix, a minimal example, and recovery/disable instructions that distinguish core cleanup from pack cleanup. |
+| **Author and user support** | Versioned JSON/Papyrus contract, clear logs, exact dependency/support matrix, a minimal example, and recovery/disable instructions that distinguish core cleanup from pack cleanup. |
 
 ### Boundaries within that scope
 
@@ -96,7 +96,7 @@ integration gaps, fixing failures, and documenting the contract rather than addi
 
 | Area | Current evidence / limitation |
 | --- | --- |
-| Native framework, schema v3, aliases, selection, holds, capture, events, persistence | Implemented; native and runtime coverage is indexed in [tests/README.md](tests/README.md). Offline tests do not validate game addresses or real engine behavior. |
+| Native framework, version 1 schema, selection, holds, capture, fatal exit, events, persistence | Implemented; native and runtime coverage is indexed in [tests/README.md](tests/README.md). Offline tests do not validate game addresses or real engine behavior. |
 | Basic Consequences | Six scenarios exist in a separate pack. [TESTPLAN.md](TESTPLAN.md) records controlled live combat and recovery evidence; full custody accounting and broader natural-encounter coverage remain distinct gaps. |
 | Shared additions exercised by Shadows | Truce, actor-reservation checks, interruption and save/load behavior have focused evidence. [API documentation](docs/papyrus-api.md) describes limitations, including custom attack producers. |
 | Minimal Shadows | One-slot hunt, theft, blackout, traits, recovery truce, and cleanup are staged and have controlled-fixture evidence. [Implementation record](docs/MINIMAL-SHADOWS-IMPLEMENTATION.md) separates that evidence from open world acceptance. |
@@ -227,7 +227,7 @@ enRage and Shadow of Skyrim are gameplay references, not framework feature check
 
 - [Public API and lifecycle semantics](docs/papyrus-api.md)
 - [Papyrus declarations](dist/Scripts/Source/OSFDefeat.psc)
-- [Canonical vocabulary and compatibility aliases](docs/VOCABULARY.md)
+- [Canonical vocabulary and versioned formats](docs/VOCABULARY.md)
 - [Settings template](dist/SFSE/OSFDefeat/Settings/default.json) and [JSON examples](README.md#json)
 - [Basic Consequences](pack/README.md) and [staged Shadows](shadows/README.md)
 - [Framework test inventory](tests/README.md), [combat evidence](TESTPLAN.md), and

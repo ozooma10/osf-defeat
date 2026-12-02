@@ -108,8 +108,8 @@ TEST(empty_save_emits_no_records_and_invalid_interfaces_fail) {
 }
 TEST(all_record_types_round_trip_and_engine_application_is_deferred) {
     Connect(); RE::Actor actor(1); Seed(actor); Archive a; CHECK(a.Save()); CHECK(a.records.size()==4);
-    CHECK(a.records[0].type==DFT && a.records[0].version==2); CHECK(a.records[1].type==CPT && a.records[1].version==1);
-    CHECK(a.records[2].type==CAP && a.records[2].version==2); CHECK(a.records[3].type==PCF && a.records[3].version==1);
+    CHECK(a.records[0].type==DFT && a.records[0].version==1); CHECK(a.records[1].type==CPT && a.records[1].version==1);
+    CHECK(a.records[2].type==CAP && a.records[2].version==1); CHECK(a.records[3].type==PCF && a.records[3].version==1);
     const float deadline=DefeatRegistry::Get(1)->leaseExpiresAtDay; Revert(); CHECK(DefeatRegistry::Snapshot().empty());
     CHECK(a.Load()); CHECK(DefeatRegistry::Snapshot().empty()); Drain();
     auto data=DefeatRegistry::Get(1); CHECK(data && data->CopyLeaseHolderId()=="consumer" && data->leaseExpiresAtDay==deadline);
@@ -117,13 +117,6 @@ TEST(all_record_types_round_trip_and_engine_application_is_deferred) {
     CHECK(data->priorState.ghost && data->priorState.actorEssential && data->priorState.baseEssential && data->priorState.canSpeakToEssentialDown);
     CHECK(data->priorState.lifeState==RE::ACTOR_LIFE_STATE::kBleedOut); CHECK(Capture::IsCaptive(&actor));
     CHECK(Engine::HasCaptiveFactionApplied(actor)); CHECK(Defeat::IsAISuspended(&actor));
-}
-TEST(legacy_v1_defeat_and_capture_get_documented_defaults) {
-    Connect(); RE::Actor actor(1); Seed(actor); Archive a; CHECK(a.Save());
-    a.records[0].version=1; a.records[0].bytes.resize(a.records[0].bytes.size()-2);
-    a.records[2].version=1; a.records[2].bytes.pop_back(); Revert(); CHECK(a.Load()); Drain();
-    const auto data=DefeatRegistry::Get(1); CHECK(data->priorState.valid && data->priorState.aiEnabled && !data->priorState.ghost);
-    CHECK(data->priorState.lifeState==RE::ACTOR_LIFE_STATE::kAlive); CHECK(Capture::Snapshot()[0].removeOwnedFactionOnRelease);
 }
 TEST(every_truncated_record_is_rejected_without_partial_application) {
     Connect(); RE::Actor actor(1); Seed(actor); Archive original; CHECK(original.Save()); Revert();
@@ -141,8 +134,10 @@ TEST(corrupt_counts_trailing_bytes_and_invalid_flags_fail_atomically) {
         Archive a; a.records=original.records; Set(a.records[i],0,std::uint32_t{0xFFFFFFFF}); CHECK(!a.Load());
         a.records=original.records; a.records[i].bytes.push_back(0); CHECK(!a.Load());
     }
-    Archive a; a.records=original.records; a.records[0].bytes.back()=0xFF; CHECK(!a.Load());
-    a.records=original.records; a.records[0].bytes[a.records[0].bytes.size()-2]=0; CHECK(!a.Load());
+    // lifeState sits ahead of the appended recoveryHealthFraction float, and is still a hard reject
+    // (an out-of-range share, by contrast, falls back to whole rather than failing the load).
+    Archive a; a.records=original.records; a.records[0].bytes[a.records[0].bytes.size()-5]=0xFF; CHECK(!a.Load());
+    a.records=original.records; a.records[0].bytes[a.records[0].bytes.size()-6]=0; CHECK(!a.Load());
     a.records=original.records; a.records[2].bytes.back()=2; CHECK(!a.Load());
     a.records=original.records; a.records[3].bytes.back()=2; CHECK(!a.Load());
     a.records=original.records; Set(a.records[0],24,std::uint32_t{257}); CHECK(!a.Load());
@@ -154,7 +149,7 @@ TEST(nonfinite_saved_times_rejected_and_unknown_cause_normalized) {
         Archive a; a.records=original.records; Set(a.records[0],offset,std::numeric_limits<float>::quiet_NaN()); CHECK(!a.Load());
     }
     Archive a; a.records=original.records; Set(a.records[2],12,std::numeric_limits<float>::infinity()); CHECK(!a.Load());
-    a.records=original.records; a.records[0].bytes[a.records[0].bytes.size()-3]=255; CHECK(a.Load()); Drain();
+    a.records=original.records; a.records[0].bytes[a.records[0].bytes.size()-7]=255; CHECK(a.Load()); Drain();
     CHECK(Defeat::GetDefeatCause(&actor)==DefeatCause::kNone);
 }
 TEST(form_remapping_and_missing_forms_are_handled_by_record_role) {
@@ -201,4 +196,16 @@ TEST(revert_with_disabled_queue_is_applied_before_latest_load_only) {
     CHECK(DefeatRegistry::Snapshot().empty()); CHECK(Capture::Snapshot().empty());
     CHECK(Engine::SnapshotCaptiveFactions().empty()); CHECK(Defeat::SnapshotAISuspensions().empty());
     CHECK(a.Load()); Drain(); CHECK(DefeatRegistry::Contains(1));
+}
+TEST(recovery_health_fraction_round_trips_and_corrupt_shares_recover_whole) {
+    Connect(); RE::Actor actor(1); Seed(actor);
+    DefeatRegistry::Get(1)->recoveryHealthFraction.store(0.1f);
+    Archive a; CHECK(a.Save()); Revert(); CHECK(a.Load()); Drain();
+    auto data=DefeatRegistry::Get(1); CHECK(data); if(data) CHECK(data->recoveryHealthFraction.load()==0.1f);
+    // An out-of-range share decides how much Health a real recovery returns, so it falls back to
+    // whole rather than failing the load and stranding the actor in the down-state.
+    Archive corrupt; corrupt.records=a.records;
+    Set(corrupt.records[0],corrupt.records[0].bytes.size()-4,-3.0f);
+    Revert(); CHECK(corrupt.Load()); Drain();
+    data=DefeatRegistry::Get(1); CHECK(data); if(data) CHECK(data->recoveryHealthFraction.load()==1.0f);
 }

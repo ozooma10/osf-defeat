@@ -7,11 +7,50 @@
 ```papyrus
 Bool Function DefeatActor(Actor akVictim, Actor akAggressor = None) global native
 Bool Function RecoverActor(Actor akActor, Bool abResumeAI = True) global native
+Bool Function KillDefeatedActor(Actor akActor, Actor akKiller = None) global native
 Bool Function SuspendActorAI(Actor akActor) global native
 Bool Function ResumeActorAI(Actor akActor) global native
 ```
 
 `DefeatActor` records the actor as defeated and persists that state. `RecoverActor` ends the defeat and restores framework-owned actor state. `SuspendActorAI` records the actor's prior AI-processing state before disabling it; `ResumeActorAI` restores that exact state.
+
+## Fatal exit — ending a defeat in death
+
+A defeat has exactly two endings. `RecoverActor` is the one the actor walks away from.
+`KillDefeatedActor` is the **fatal exit**: it hands back every engine property the framework
+borrowed — essential flags, ghost, bleedout, AI, captive faction — drops the registry record, defeat
+lease and capture relationship, then opens the framework's own vanilla-lethality window and drives
+Health past zero, so the engine commits the death the clamp prevented, attributed to `akKiller`.
+
+This is how a consequence pack authors an execution, a hazard death, or any ending whose point is
+that the victim does not survive it, without improvising flag surgery in Papyrus. It is refused for:
+
+- an actor that is not currently defeated — vanilla `Actor.Kill` is the verb for that,
+- an actor that is already dead,
+- a **non-player** actor that was essential before its defeat. The engine would route it to bleedout
+  rather than kill it, and the framework will not clear a protection flag it never set.
+
+**No recovery callback fires.** `OnPlayerRecovered` and `OnActorRecovered` mean the actor came back;
+a fatal exit is not a recovery. Watch the vanilla actor death events for it.
+
+## Recovery health fraction
+
+```papyrus
+Bool  Function SetRecoveryHealthFraction(Actor akActor, Float afFraction) global native
+Float Function GetRecoveryHealthFraction(Actor akActor) global native
+```
+
+The share of permanent maximum Health that `RecoverActor` hands the actor back: `1.0` is full Health
+and the framework default, `0.1` releases them still bleeding. Seeded from the selected consequence's
+`recoveryHealthFraction` and writable for as long as the actor is down, so a held consequence can
+choose its ending once it knows which one it is playing.
+
+Health is lowered as well as raised to reach the share, so the fraction holds even if your scene
+healed the victim, and it never lands below 1 — a recovery cannot commit the death it exists to
+prevent. `Set` is refused outside `(0, 1]` or for an actor that is not defeated; `Get` returns `0.0`
+for an actor that is not defeated. **The recovery watchdog and `ForceRecoverAll` reset it to `1.0`**:
+a scene that never reached its ending, or a user reaching for the unstick verb, gets a whole actor
+back rather than a tuned one. For an ending at zero Health, use the fatal exit above.
 
 ## Post-recovery truce
 
@@ -238,7 +277,7 @@ Bool Function UnregisterForPlayerConsequenceStarted(Int aiToken) global native
 Actor Function GetLastPlayerAggressor() global native
 Weapon Function GetLastPlayerEquippedWeapon() global native
 String Function GetLastPlayerConsequenceId() global native
-String Function GetLastPlayerConsequenceName() global native
+String Function GetLastPlayerConsequenceDisplayName() global native
 String Function GetLastPlayerConsequenceQuest() global native
 Float Function GetLastPlayerAutoRecoveryDelaySeconds() global native
 Bool Function IsLastPlayerRecoveryHeld() global native
@@ -260,7 +299,7 @@ and changes with the next consequence handoff. None means unarmed, unavailable o
 weapon. It is not an instance/stack identifier: consumers must handle multiple copies
 and quest items conservatively.
 
-`GetLastPlayerConsequenceId` is the stable machine identity; `GetLastPlayerConsequenceName` is the display label retained for compatibility. `GetLastPlayerRecentHostileAttackers` returns the aggressor plus recent damage sources that are still live and hostile. `recentHostileAttackerRadius` (settings JSON, default 4096 units, `0` = no radius filter) drops distant entries. The list comes from actual damage events, so it contains combatants rather than bystanders.
+`GetLastPlayerConsequenceId` is the stable machine identity; `GetLastPlayerConsequenceDisplayName` is the user-facing label, which may be changed or localized and is never used for matching. `GetLastPlayerRecentHostileAttackers` returns the aggressor plus recent damage sources that are still live and hostile. `recentHostileAttackerRadius` (settings JSON, default 4096 units, `0` = no radius filter) drops distant entries. The list comes from actual damage events, so it contains combatants rather than bystanders.
 
 ### Consequence quest start
 
@@ -309,6 +348,9 @@ EndFunction
 
 Recovery: an actor downed via `DefeatActor` is **held** until you call `RecoverActor`, so content fully controls its lifetime. An auto-defeated NPC (the opt-in `npcAutoDefeat`) carries the default automatic recovery delay instead; defeat it yourself via `DefeatActor` if you need a longer hold.
 
-## Legacy aliases
+## One name per verb
 
-Existing compiled consumers remain supported. `RescueActor`, `PacifyActor`, `ReleaseActor`, `IsPacified`, `ClaimDefeat`, `ReleaseClaim`, `GetClaimOwner`, `SetRecoveryTimer`, `GetRecoverySecondsRemaining`, `GetLastPlayerParticipants`, and `GetLastPlayerRecoverySeconds` forward to the canonical APIs. New integrations should use the canonical names above. See [the vocabulary contract](VOCABULARY.md) for the complete JSON and directory compatibility map.
+OSF Defeat is pre-release and ships **no compatibility aliases**: every function above is the only
+name for what it does, and every authored format is at `"version": 1`. A rename lands everywhere at
+once and the old name stops existing. See [the vocabulary contract](VOCABULARY.md) for the canonical
+term for each concept and the list of versioned formats.

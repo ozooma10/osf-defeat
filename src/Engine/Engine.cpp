@@ -139,22 +139,33 @@ namespace OSFDefeat::Engine
 
     namespace
     {
-        void RestoreHealthToMax(RE::Actor& a_actor)
+        // a_fraction is a share of the permanent maximum. It is authoritative in both directions:
+        // Health is restored up to the target, and lowered to it when the actor already sits above
+        // (a consequence that healed its victim mid-scene still releases them at the share it asked
+        // for). The floor of 1 keeps a recovery from committing the very death the framework exists to
+        // prevent; non-finite and non-positive fractions are refused, because "no Health" is the fatal
+        // exit's job and that path does not come through here.
+        void RestoreHealthToFraction(RE::Actor& a_actor, float a_fraction)
         {
             auto* const av = HealthAV();
-            if (!av) {
+            if (!av || !std::isfinite(a_fraction) || a_fraction <= 0.0f) {
                 return;
             }
             auto& owner = AVOwnerOf(a_actor);
             const float maxHealth = std::max(owner.GetPermanentActorValue(*av), 1.0f);
+            const float target = std::clamp(maxHealth * std::min(a_fraction, 1.0f), 1.0f, maxHealth);
             const float current = owner.GetActorValue(*av);
-            if (current < maxHealth) {
-                owner.RestoreActorValue(*av, maxHealth - current);
+            if (current < target) {
+                owner.RestoreActorValue(*av, target - current);
+            } else if (current > target) {
+                owner.SetActorValue(*av, target);
             }
             if (owner.GetActorValue(*av) < 1.0f) {
-                owner.SetActorValue(*av, maxHealth);
+                owner.SetActorValue(*av, target);
             }
         }
+
+        void RestoreHealthToMax(RE::Actor& a_actor) { RestoreHealthToFraction(a_actor, 1.0f); }
 
         void SetPlayerDownState(RE::Actor& a_actor)
         {
@@ -224,18 +235,51 @@ namespace OSFDefeat::Engine
         }
     }
 
+    namespace
+    {
+        // Everything both exit paths share: the engine properties the framework borrowed, minus
+        // Health, which recovery and the fatal exit treat differently.
+        void RestoreOwnedStateAndFaction(RE::Actor& a_actor, const ActiveDefeat& a_defeat, bool a_preserveFaction)
+        {
+            RestoreOwnedState(a_actor, a_defeat.priorState, a_actor.IsPlayerRef());
+            // EvaluatePackage is intentionally NOT called: its AddressLib ID is unbound (0) in commonlibsf
+            // (candidate 150640, never verified), so invoking it jumps to base+0 and crashes ("AddressLib
+            // resolved value 0"). AI resumes on the next think after SetAIEnabled(true); a forced package
+            // re-eval isn't required for recovery. Re-add only once 150640 is RE-proven for the live build.
+            // Remove exactly the faction we added, preserving pre-existing memberships even if config changed.
+            if (!a_preserveFaction) {
+                RemoveCaptiveFaction(a_actor);
+            }
+        }
+    }
+
     void RestoreState(RE::Actor& a_actor, const ActiveDefeat& a_defeat, bool a_preserveFaction)
     {
-        RestoreHealthToMax(a_actor);
-        RestoreOwnedState(a_actor, a_defeat.priorState, a_actor.IsPlayerRef());
-        // EvaluatePackage is intentionally NOT called: its AddressLib ID is unbound (0) in commonlibsf
-        // (candidate 150640, never verified), so invoking it jumps to base+0 and crashes ("AddressLib
-        // resolved value 0"). AI resumes on the next think after SetAIEnabled(true); a forced package
-        // re-eval isn't required for recovery. Re-add only once 150640 is RE-proven for the live build.
-        // Remove exactly the faction we added, preserving pre-existing memberships even if config changed.
-        if (!a_preserveFaction) {
-            RemoveCaptiveFaction(a_actor);
+        RestoreHealthToFraction(a_actor, a_defeat.recoveryHealthFraction.load(std::memory_order_relaxed));
+        RestoreOwnedStateAndFaction(a_actor, a_defeat, a_preserveFaction);
+    }
+
+    void RestoreStateForFatalExit(RE::Actor& a_actor, const ActiveDefeat& a_defeat, bool a_preserveFaction)
+    {
+        // No Health write: the actor keeps the HP the clamp left it on, and the caller's lethal
+        // damage write is what ends it. Restoring first would visibly heal an actor about to die.
+        RestoreOwnedStateAndFaction(a_actor, a_defeat, a_preserveFaction);
+    }
+
+    bool ApplyLethalHealthDamage(RE::Actor& a_actor, RE::TESObjectREFR* a_source)
+    {
+        auto* const av = HealthAV();
+        if (!av) {
+            return false;
         }
+        auto& owner = AVOwnerOf(a_actor);
+        const float current = owner.GetActorValue(*av);
+        // kDamage is the modifier the engine's own death path uses and the one the clamp hooks, so a
+        // single write past zero is the same seam a real lethal hit travels — no second mechanism to
+        // keep in sync. One point of overkill covers a Health value that regenerated since the read.
+        const float overkill = std::max(current, 1.0f) + 1.0f;
+        owner.ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *av, -overkill, a_source);
+        return true;
     }
 
     bool ApplyCaptiveFaction(RE::Actor& a_actor)

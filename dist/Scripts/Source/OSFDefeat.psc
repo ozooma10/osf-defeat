@@ -30,6 +30,28 @@ Scriptname OSFDefeat Native Hidden
 Bool Function DefeatActor(Actor akVictim, Actor akAggressor = None) global native
 Bool Function RecoverActor(Actor akActor, Bool abResumeAI = True) global native
 
+; Fatal exit - the second way a defeat can end. Instead of recovering akActor, the framework hands
+; back every engine property it borrowed (essential, ghost, bleedout, AI, captive faction), drops the
+; registry record, defeat lease and capture relationship, then lets the engine commit the death the
+; clamp prevented, attributed to akKiller. This is how a consequence pack authors an execution, a
+; hazard death, or any other ending the victim does not walk away from, without doing flag surgery.
+; Refused for an actor that is not currently defeated (vanilla Actor.Kill is the verb there), one that
+; is already dead, or a non-player actor that was essential before its defeat - the engine would send
+; it to bleedout, and the framework will not clear a protection flag it never set.
+; NO OnPlayerRecovered / OnActorRecovered callback fires: this is not a recovery. Watch the vanilla
+; actor death events for it.
+Bool Function KillDefeatedActor(Actor akActor, Actor akKiller = None) global native
+
+; Share of maximum Health that recovery hands the actor back: 0.0 < fraction <= 1.0, where 1.0 is full
+; Health and the framework default. Seeded from the selected consequence's recoveryHealthFraction and
+; writable for as long as the actor is down, so a held consequence can choose "released still
+; bleeding" once it knows which ending it is playing. Health is lowered as well as raised to hit the
+; share, so it holds even if your scene healed the victim. Set is refused outside the range or for an
+; actor that is not defeated; Get returns 0.0 for an actor that is not defeated. The recovery watchdog
+; and ForceRecoverAll reset it to 1.0 - a safety recovery never hands back a wounded actor.
+Bool Function SetRecoveryHealthFraction(Actor akActor, Float afFraction) global native
+Float Function GetRecoveryHealthFraction(Actor akActor) global native
+
 ; Recover with captive-faction pacification for 1..3600 seconds at the current
 ; time scale. Persists as a game-time deadline. Returns queue acceptance; poll
 ; !IsDefeated and IsRecoveryTruceActive before fading in. If pacification cannot
@@ -56,16 +78,9 @@ Bool Function HasProtectionOverride(Actor akActor) global native
 ; non-quest aliases). Does not create a reference, reserve, or transfer the item.
 Bool Function IsSingleInventoryItemUnreserved(Actor akOwner, Form akItem) global native
 
-; Legacy recovery name retained for source and binary compatibility. Prefer RecoverActor.
-Bool Function RescueActor(Actor akVictim, Bool abUndoPacify = True) global native
-
 Bool Function SuspendActorAI(Actor akActor) global native
 Bool Function ResumeActorAI(Actor akActor) global native
 Bool Function IsActorAISuspended(Actor akActor) global native
-
-; Legacy AI-suspension names retained for compatibility. Prefer the explicit AI verbs above.
-Bool Function PacifyActor(Actor akActor) global native
-Bool Function ReleaseActor(Actor akActor) global native
 
 ; Explicit recovery scheduling. ScheduleAutomaticRecovery requires a positive real-time delay and
 ; ends any defeat lease. HoldRecovery disables automatic recovery until explicit recovery, lease
@@ -73,10 +88,6 @@ Bool Function ReleaseActor(Actor akActor) global native
 Bool Function ScheduleAutomaticRecovery(Actor akActor, Float afDelaySeconds) global native
 Bool Function HoldRecovery(Actor akActor) global native
 Float Function GetAutomaticRecoverySecondsRemaining(Actor akActor) global native
-
-; Legacy overloaded timer names retained for compatibility. Prefer the explicit functions above.
-Bool Function SetRecoveryTimer(Actor akActor, Float afSeconds) global native
-Float Function GetRecoverySecondsRemaining(Actor akActor) global native
 
 ; Defeat lease. AcquireDefeatLease holds the down-state for a consumer with a watchdog deadline
 ; (afTimeoutSeconds <= 0 uses the configured watchdogSeconds). Acquire again with the same ID to
@@ -86,11 +97,6 @@ Float Function GetRecoverySecondsRemaining(Actor akActor) global native
 Bool Function AcquireDefeatLease(Actor akActor, String asHolderId, Float afTimeoutSeconds = 0.0) global native
 Bool Function ReleaseDefeatLease(Actor akActor, String asHolderId) global native
 String Function GetDefeatLeaseHolder(Actor akActor) global native
-
-; Legacy lease names retained for compatibility. Prefer the functions above.
-Bool Function ClaimDefeat(Actor akActor, String asOwner, Float afMaxHoldSeconds = 0.0) global native
-Bool Function ReleaseClaim(Actor akActor, String asOwner) global native
-String Function GetClaimOwner(Actor akActor) global native
 
 ; Emergency escape / safe uninstall: requests recovery for every resolvable defeated actor (overriding
 ; any lease), resumes framework-suspended AI, removes owned captive-faction memberships, and logs
@@ -136,8 +142,6 @@ Actor Function GetCaptor(Actor akActor) global native
 Actor[] Function GetCaptives(Actor akCaptor = None) global native
 
 Bool Function IsDefeated(Actor akActor) global native
-; Legacy alias for IsActorAISuspended.
-Bool Function IsPacified(Actor akActor) global native
 Actor[] Function GetDefeated(Bool abLoadedOnly = False) global native
 
 ; Classification for NPC-consequence routing. ClassifyActor: 0 = flesh, 1 = robot, 2 = turret.
@@ -164,19 +168,14 @@ Bool Function UnregisterForActorRecovered(Int aiToken) global native
 
 Actor Function GetLastPlayerAggressor() global native
 String Function GetLastPlayerConsequenceId() global native
-String Function GetLastPlayerConsequenceName() global native
+String Function GetLastPlayerConsequenceDisplayName() global native
 String Function GetLastPlayerConsequenceQuest() global native
+; > 0 when automatic recovery is scheduled, -1 while recovery is held.
 Float Function GetLastPlayerAutoRecoveryDelaySeconds() global native
 Bool Function IsLastPlayerRecoveryHeld() global native
-Float Function GetLastPlayerRecoverySeconds() global native
 
 ; Recent attackers at defeat time that remain live and hostile. The aggressor is included first.
 ; Entries come from actual damage events and are radius-filtered by recentHostileAttackerRadius.
 Actor[] Function GetLastPlayerRecentHostileAttackers() global native
-
-; AutoRecoveryDelaySeconds is > 0 when automatic recovery is scheduled and -1 while held.
-; Legacy aliases: Name returns the display name, RecoverySeconds mirrors the delay/sentinel,
-; and Participants returns the recent-hostile-attacker snapshot.
-Actor[] Function GetLastPlayerParticipants() global native
 
 Function ReloadJSON() global native

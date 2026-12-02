@@ -53,6 +53,12 @@ namespace Test {
     inline std::map<FormID, FormID> ownedFactions;
     inline std::set<FormID> preexistingFactions;
     inline int downCalls{}, restoreCalls{}, showCalls{}, clearCalls{}, reassertCalls{}, resetCalls{};
+    // Fatal exit observations: the ownership hand-back that writes no Health, and the lethal Health
+    // write itself (recorded rather than performed, so a test can assert attribution and ordering).
+    inline int fatalRestoreCalls{}, lethalDamageCalls{};
+    inline FormID lethalDamageKiller{};
+    inline bool lethalDamageAvailable = true;
+    inline float restoredHealthFraction{};
     inline std::function<void(RE::Actor&)> onRestore;
     inline FormID primaryWeaponID{};
     inline std::function<void()> onShow;

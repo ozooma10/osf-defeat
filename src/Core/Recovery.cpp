@@ -99,14 +99,6 @@ namespace OSFDefeat::Recovery
         return true;
     }
 
-    bool SetTimer(RE::Actor* a_actor, float a_seconds)
-    {
-        if (a_seconds > 0.0f) {
-            return ScheduleAutomatic(a_actor, a_seconds);
-        }
-        return std::isfinite(a_seconds) && Hold(a_actor);
-    }
-
     float SecondsRemaining(RE::Actor* a_actor)
     {
         if (!a_actor) {
@@ -225,6 +217,10 @@ namespace OSFDefeat::Recovery
                 const auto holderId = activeDefeat->CopyLeaseHolderId();
                 REX::WARN("[OSFDefeat] watchdog: held down-state of {:08X} expired (lease holder '{}' never extended or recovered) - force-recovering",
                     actorId, holderId.empty() ? "(unleased hold)" : holderId);
+                // A consequence that asked to release its victim wounded did not get to its ending,
+                // so the watchdog does not honour that request: the guarantee here is a whole actor,
+                // not a tuned one.
+                activeDefeat->recoveryHealthFraction.store(1.0f, std::memory_order_relaxed);
                 if (auto* const actor = RE::TESForm::LookupByID<RE::Actor>(actorId)) {
                     Defeat::RecoverActor(actor, true);
                 } else {

@@ -99,10 +99,51 @@ TEST(context_resolves_current_forms_and_clears_all_fields) {
     RE::Actor actor(1); Add(actor); Consequence::PlayerConsequence c; c.id="id"; c.displayName="name"; c.quest="quest";
     c.recoveryMode=Consequence::RecoveryMode::kHeld;
     DefeatContext::SetPlayerContext(&actor,c,{&actor},DefeatCause::kHealth);
-    CHECK(DefeatContext::GetLastPlayerConsequenceId()=="id"); CHECK(DefeatContext::GetLastPlayerConsequenceName()=="name");
+    CHECK(DefeatContext::GetLastPlayerConsequenceId()=="id"); CHECK(DefeatContext::GetLastPlayerConsequenceDisplayName()=="name");
     CHECK(DefeatContext::GetLastPlayerConsequenceQuest()=="quest"); CHECK(DefeatContext::IsLastPlayerRecoveryHeld());
     CHECK(DefeatContext::GetLastPlayerAggressor()==&actor); CHECK(DefeatContext::GetLastPlayerDefeatCause()==DefeatCause::kHealth);
     RE::TESForm::forms.clear(); CHECK(!DefeatContext::GetLastPlayerAggressor()); CHECK(DefeatContext::GetLastPlayerRecentHostileAttackers().empty());
     DefeatContext::ClearPlayerContext(); CHECK(DefeatContext::GetLastPlayerConsequenceId().empty());
     CHECK(DefeatContext::GetLastPlayerAutoRecoveryDelaySeconds()==0); CHECK(!DefeatContext::IsLastPlayerRecoveryHeld());
+}
+TEST(fatal_exit_hands_back_ownership_then_kills_without_recovering) {
+    RE::PlayerCharacter player; Add(player); RE::PlayerCharacter::instance=&player;
+    RE::Actor killer(2); Add(killer);
+    auto receiver=std::make_shared<RE::BSScript::Object>();
+    CHECK(Events::RegisterPlayerRecovered(receiver,"up")!=0);
+    CHECK(!Defeat::KillDefeatedActor(&player,&killer));  // not defeated: vanilla kill is that verb
+    CHECK(Defeat::DefeatActor(&player,&killer)); CHECK(Capture::CaptureActor(&player,&killer));
+    CHECK(Recovery::AcquireLease(&player,"pack",50));
+    CHECK(Defeat::KillDefeatedActor(&player,&killer));
+    CHECK(fatalRestoreCalls==1 && restoreCalls==0);  // ownership back, but no Health revival
+    CHECK(lethalDamageCalls==1 && lethalDamageKiller==2);
+    CHECK(!Defeat::IsDefeated(&player) && DefeatRegistry::Snapshot().empty());
+    CHECK(!Capture::IsCaptive(&player)); CHECK(!Engine::HasCaptiveFactionApplied(player));
+    CHECK(clearCalls==1); CHECK(vm.calls.empty());  // a death is not a recovery: no callback fires
+    CHECK(PlayerDefeat::IsResistWindowActive(&player));  // vanilla lethality while it lands
+    CHECK(!Defeat::KillDefeatedActor(&player,&killer));  // already dead, and no record to end
+}
+TEST(fatal_exit_refuses_a_previously_essential_npc_and_leaves_it_down) {
+    RE::Actor npc(1), killer(2); Add(npc); Add(killer);
+    CHECK(Defeat::DefeatActor(&npc,&killer));
+    DefeatRegistry::Get(1)->priorState.baseEssential=true;
+    CHECK(!Defeat::KillDefeatedActor(&npc,&killer));
+    CHECK(lethalDamageCalls==0 && fatalRestoreCalls==0); CHECK(Defeat::IsDefeated(&npc));
+    DefeatRegistry::Get(1)->priorState.baseEssential=false;
+    DefeatRegistry::Get(1)->priorState.actorEssential=true;
+    CHECK(!Defeat::KillDefeatedActor(&npc,&killer)); CHECK(Defeat::IsDefeated(&npc));
+    // The player is never protected by that flag on the framework's behalf.
+    RE::PlayerCharacter player; Add(player); RE::PlayerCharacter::instance=&player;
+    CHECK(Defeat::DefeatActor(&player,&killer));
+    DefeatRegistry::Get(0x14)->priorState.actorEssential=true;
+    CHECK(Defeat::KillDefeatedActor(&player,&killer)); CHECK(lethalDamageCalls==1);
+}
+TEST(recovery_health_fraction_reaches_restore_and_survives_only_real_recovery) {
+    RE::Actor actor(1); Add(actor); CHECK(Defeat::DefeatActor(&actor,nullptr));
+    CHECK(DefeatRegistry::Get(1)->recoveryHealthFraction.load()==1.0f);  // framework default: whole
+    DefeatRegistry::Get(1)->recoveryHealthFraction.store(0.1f);
+    CHECK(Defeat::RecoverActor(&actor,true)); CHECK(restoredHealthFraction==0.1f);
+    // The unstick verb discards a wounded-release request: its guarantee is a whole actor.
+    CHECK(Defeat::DefeatActor(&actor,nullptr)); DefeatRegistry::Get(1)->recoveryHealthFraction.store(0.25f);
+    CHECK(Defeat::ForceRecoverAll()==1); CHECK(restoredHealthFraction==1.0f);
 }

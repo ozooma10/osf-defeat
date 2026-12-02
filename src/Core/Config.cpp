@@ -83,17 +83,16 @@ namespace OSFDefeat::Config
                 }
                 const auto json = nlohmann::json::parse(input, nullptr, true, true);
                 const int version = json.value("version", 0);
-                if (version != 1 && version != 2 && version != 3) {
+                if (version != 1) {
                     REX::WARN("[OSFDefeat] settings JSON {} has unsupported version {}", a_path.string(), version);
                     return;
                 }
-                constexpr std::array<std::string_view, 18> kKnownKeys{
+                constexpr std::array<std::string_view, 14> kKnownKeys{
                     "version", "processingEnabled", "disableInScenes", "defaultAutoRecoveryDelaySeconds",
-                    "defaultRecoverySeconds",
                     "npcAutoDefeat", "npcAutoDefeatIncludeRobots", "applyCaptiveFactionOnPlayerDefeat",
-                    "factionPacify", "captiveFaction", "recentHostileAttackerRadius", "participantScanRadius",
+                    "captiveFaction", "recentHostileAttackerRadius",
                     "explainDecisions", "watchdogSeconds", "imminentHealthFraction",
-                    "excludedLocations", "excludedQuests", "//"
+                    "excludedLocations", "excludedQuests"
                 };
                 for (const auto& [key, _] : json.items()) {
                     if (!key.starts_with("//") &&
@@ -107,10 +106,8 @@ namespace OSFDefeat::Config
                 auto candidate = a_config;
                 candidate.processingEnabled = json.value("processingEnabled", candidate.processingEnabled);
                 candidate.disableInScenes = json.value("disableInScenes", candidate.disableInScenes);
-                if (json.contains("defaultAutoRecoveryDelaySeconds") || json.contains("defaultRecoverySeconds")) {
-                    const auto value = json.contains("defaultAutoRecoveryDelaySeconds")
-                        ? json.value("defaultAutoRecoveryDelaySeconds", 8.0f)
-                        : json.value("defaultRecoverySeconds", 8.0f);
+                if (json.contains("defaultAutoRecoveryDelaySeconds")) {
+                    const auto value = json.value("defaultAutoRecoveryDelaySeconds", 8.0f);
                     if (!std::isfinite(value)) {
                         throw std::runtime_error("defaultAutoRecoveryDelaySeconds must be finite");
                     }
@@ -120,8 +117,6 @@ namespace OSFDefeat::Config
                 candidate.npcAutoDefeatIncludeRobots = json.value("npcAutoDefeatIncludeRobots", candidate.npcAutoDefeatIncludeRobots);
                 if (json.contains("applyCaptiveFactionOnPlayerDefeat")) {
                     candidate.applyCaptiveFactionOnPlayerDefeat = json.value("applyCaptiveFactionOnPlayerDefeat", false);
-                } else if (json.contains("factionPacify")) {
-                    candidate.applyCaptiveFactionOnPlayerDefeat = json.value("factionPacify", false);
                 }
                 if (const auto it = json.find("captiveFaction"); it != json.end()) {
                     if (const auto id = ParseFormID(*it)) {
@@ -130,10 +125,8 @@ namespace OSFDefeat::Config
                         REX::WARN("[OSFDefeat] captiveFaction is not a numeric formID; keeping default");
                     }
                 }
-                if (json.contains("recentHostileAttackerRadius") || json.contains("participantScanRadius")) {
-                    const auto value = json.contains("recentHostileAttackerRadius")
-                        ? json.value("recentHostileAttackerRadius", 4096.0f)
-                        : json.value("participantScanRadius", 4096.0f);
+                if (json.contains("recentHostileAttackerRadius")) {
+                    const auto value = json.value("recentHostileAttackerRadius", 4096.0f);
                     if (!std::isfinite(value)) {
                         throw std::runtime_error("recentHostileAttackerRadius must be finite");
                     }
@@ -174,19 +167,10 @@ namespace OSFDefeat::Config
     {
         FrameworkSettings next;
         try {
-            const auto& root = RootPath();
-            const auto legacyRoot = root / "Validation";
-            const auto settingsRoot = root / "Settings";
-            if (std::filesystem::exists(legacyRoot)) {
-                REX::INFO("[OSFDefeat] loading legacy settings directory {}; migrate edits to {} when convenient",
-                    legacyRoot.string(), settingsRoot.string());
-            }
-            for (const auto& directory : { legacyRoot, settingsRoot }) {
-                if (!std::filesystem::exists(directory)) {
-                    continue;
-                }
+            const auto settingsRoot = RootPath() / "Settings";
+            if (std::filesystem::exists(settingsRoot)) {
                 std::vector<std::filesystem::path> files;
-                for (const auto& entry : std::filesystem::directory_iterator{ directory }) {
+                for (const auto& entry : std::filesystem::directory_iterator{ settingsRoot }) {
                     if (entry.is_regular_file() && entry.path().extension() == ".json") {
                         files.push_back(entry.path());
                     }
@@ -195,8 +179,7 @@ namespace OSFDefeat::Config
                 for (const auto& path : files) {
                     LoadFile(path, next);
                 }
-            }
-            if (!std::filesystem::exists(legacyRoot) && !std::filesystem::exists(settingsRoot)) {
+            } else {
                 REX::INFO("[OSFDefeat] no settings directory at {}; using defaults", settingsRoot.string());
             }
         } catch (const std::exception& e) {

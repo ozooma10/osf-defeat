@@ -34,9 +34,9 @@ namespace OSFDefeat::Persistence
         constexpr std::uint32_t kRecAISuspension = OSF_PERSISTENCE_FOURCC('P', 'C', 'F', '0');
         constexpr std::uint32_t kRecTruce = OSF_PERSISTENCE_FOURCC('T', 'R', 'C', '0');
         constexpr std::uint32_t kTruceVersion = 1;
-        constexpr std::uint32_t kDefeatedVersion = 2;
+        constexpr std::uint32_t kDefeatedVersion = 1;
         constexpr std::uint32_t kOwnedCaptiveFactionVersion = 1;
-        constexpr std::uint32_t kCaptureRelationshipVersion = 2;
+        constexpr std::uint32_t kCaptureRelationshipVersion = 1;
         constexpr std::uint32_t kAISuspensionVersion = 1;
         constexpr std::uint32_t kMaxLeaseHolderIdLength = 256;
 
@@ -50,6 +50,7 @@ namespace OSFDefeat::Persistence
             std::string leaseHolderId;
             DefeatCause cause{ DefeatCause::kNone };
             ActorStateSnapshot priorState;
+            float       recoveryHealthFraction{ 1.0f };  // share of max Health recovery hands back
         };
 
         struct OwnedCaptiveFactionRecord
@@ -150,7 +151,8 @@ namespace OSFDefeat::Persistence
                 records.push_back({ id, data->registeredDay, data->aggressor,
                     data->autoRecoverAtDay.load(std::memory_order_relaxed),
                     data->leaseExpiresAtDay.load(std::memory_order_relaxed), data->CopyLeaseHolderId(),
-                    data->cause.load(std::memory_order_relaxed), data->priorState });
+                    data->cause.load(std::memory_order_relaxed), data->priorState,
+                    data->recoveryHealthFraction.load(std::memory_order_relaxed) });
             }
             return records;
         }
@@ -184,7 +186,8 @@ namespace OSFDefeat::Persistence
                     !WriteValue(a_writer, record.aggressor) || !WriteValue(a_writer, record.autoRecoverAtDay) ||
                     !WriteValue(a_writer, record.leaseExpiresAtDay) || !WriteValue(a_writer, holderLength) ||
                     !WriteBytes(a_writer, record.leaseHolderId.data(), holderLength) || !WriteValue(a_writer, cause) ||
-                    !WriteValue(a_writer, priorFlags) || !WriteValue(a_writer, lifeState)) {
+                    !WriteValue(a_writer, priorFlags) || !WriteValue(a_writer, lifeState) ||
+                    !WriteValue(a_writer, record.recoveryHealthFraction)) {
                     return false;
                 }
             }
@@ -308,14 +311,14 @@ namespace OSFDefeat::Persistence
             return 0;
         }
 
-        bool ReadDefeated(OSFRecordReaderV1* a_reader, std::uint32_t a_version, std::uint32_t a_length, LoadedState& a_state)
+        bool ReadDefeated(OSFRecordReaderV1* a_reader, std::uint32_t a_length, LoadedState& a_state)
         {
             std::uint32_t count{};
             if (!ReadValue(a_reader, a_length, count)) {
                 return false;
             }
-            constexpr std::uint32_t kMinimumEntrySize =
-                sizeof(FormID) * 2 + sizeof(float) * 3 + sizeof(std::uint32_t) + sizeof(std::uint8_t);
+            constexpr std::uint32_t kMinimumEntrySize = sizeof(FormID) * 2 + sizeof(float) * 4 +
+                                                        sizeof(std::uint32_t) + sizeof(std::uint8_t) * 3;
             if (count > a_length / kMinimumEntrySize) {
                 return false;
             }
@@ -338,29 +341,28 @@ namespace OSFDefeat::Persistence
                     !ReadValue(a_reader, a_length, cause)) {
                     return false;
                 }
-                if (a_version >= 2) {
-                    std::uint8_t priorFlags{};
-                    std::uint8_t lifeState{};
-                    if (!ReadValue(a_reader, a_length, priorFlags) || !ReadValue(a_reader, a_length, lifeState) ||
-                        lifeState > 0x0F) {
-                        return false;
-                    }
-                    record.priorState.valid = (priorFlags & (1u << 0)) != 0;
-                    record.priorState.aiEnabled = (priorFlags & (1u << 1)) != 0;
-                    record.priorState.noBleedoutRecovery = (priorFlags & (1u << 2)) != 0;
-                    record.priorState.canSpeakToEssentialDown = (priorFlags & (1u << 3)) != 0;
-                    record.priorState.ghost = (priorFlags & (1u << 4)) != 0;
-                    record.priorState.actorEssential = (priorFlags & (1u << 5)) != 0;
-                    record.priorState.baseEssential = (priorFlags & (1u << 6)) != 0;
-                    record.priorState.lifeState = static_cast<RE::ACTOR_LIFE_STATE>(lifeState);
-                    if (!record.priorState.valid) {
-                        return false;
-                    }
-                } else {
-                    // Version 1 did not persist ownership snapshots. Preserve its documented legacy
-                    // recovery behavior (alive, AI on, OSF flags off) rather than snapshotting the
-                    // already-down state from the game save and restoring that forever.
-                    record.priorState.valid = true;
+                std::uint8_t priorFlags{};
+                std::uint8_t lifeState{};
+                if (!ReadValue(a_reader, a_length, priorFlags) || !ReadValue(a_reader, a_length, lifeState) ||
+                    lifeState > 0x0F || !ReadValue(a_reader, a_length, record.recoveryHealthFraction)) {
+                    return false;
+                }
+                record.priorState.valid = (priorFlags & (1u << 0)) != 0;
+                record.priorState.aiEnabled = (priorFlags & (1u << 1)) != 0;
+                record.priorState.noBleedoutRecovery = (priorFlags & (1u << 2)) != 0;
+                record.priorState.canSpeakToEssentialDown = (priorFlags & (1u << 3)) != 0;
+                record.priorState.ghost = (priorFlags & (1u << 4)) != 0;
+                record.priorState.actorEssential = (priorFlags & (1u << 5)) != 0;
+                record.priorState.baseEssential = (priorFlags & (1u << 6)) != 0;
+                record.priorState.lifeState = static_cast<RE::ACTOR_LIFE_STATE>(lifeState);
+                if (!record.priorState.valid) {
+                    return false;
+                }
+                // A corrupt share would decide how much Health a real recovery hands back, so an
+                // out-of-range value falls back to whole rather than stranding the actor down.
+                if (!std::isfinite(record.recoveryHealthFraction) ||
+                    record.recoveryHealthFraction <= 0.0f || record.recoveryHealthFraction > 1.0f) {
+                    record.recoveryHealthFraction = 1.0f;
                 }
                 if (!std::isfinite(record.registeredDay) || !std::isfinite(record.autoRecoverAtDay) ||
                     !std::isfinite(record.leaseExpiresAtDay)) {
@@ -403,8 +405,7 @@ namespace OSFDefeat::Persistence
             return a_length == 0;
         }
 
-        bool ReadCaptureRelationships(OSFRecordReaderV1* a_reader, std::uint32_t a_version, std::uint32_t a_length,
-            LoadedState& a_state)
+        bool ReadCaptureRelationships(OSFRecordReaderV1* a_reader, std::uint32_t a_length, LoadedState& a_state)
         {
             std::uint32_t count{};
             constexpr std::uint32_t kEntrySize = sizeof(FormID) * 2 + sizeof(float);
@@ -419,13 +420,11 @@ namespace OSFDefeat::Persistence
                     !ReadValue(a_reader, a_length, record.capturedDay)) {
                     return false;
                 }
-                if (a_version >= 2) {
-                    std::uint8_t removeFaction{};
-                    if (!ReadValue(a_reader, a_length, removeFaction) || removeFaction > 1) {
-                        return false;
-                    }
-                    record.removeOwnedFactionOnRelease = removeFaction != 0;
+                std::uint8_t removeFaction{};
+                if (!ReadValue(a_reader, a_length, removeFaction) || removeFaction > 1) {
+                    return false;
                 }
+                record.removeOwnedFactionOnRelease = removeFaction != 0;
                 if (!std::isfinite(record.capturedDay)) {
                     return false;
                 }
@@ -496,7 +495,7 @@ namespace OSFDefeat::Persistence
             for (auto& record : a_state.defeated) {
                 Defeat::RestoreFromSave(record.formId, record.registeredDay, record.aggressor,
                     record.autoRecoverAtDay, record.leaseExpiresAtDay, std::move(record.leaseHolderId), record.cause,
-                    record.priorState);
+                    record.priorState, record.recoveryHealthFraction);
             }
             for (const auto& record : a_state.ownedCaptiveFactions) {
                 Engine::RestoreCaptiveFaction(record.actorId, record.factionId);
@@ -529,13 +528,12 @@ namespace OSFDefeat::Persistence
                 std::uint32_t type{}, version{}, length{};
                 while (a_reader->GetNextRecordInfo(a_reader, &type, &version, &length)) {
                     bool ok = true;
-                    if (type == kRecDefeated && (version == 1 || version == kDefeatedVersion)) {
-                        ok = ReadDefeated(a_reader, version, length, state);
+                    if (type == kRecDefeated && version == kDefeatedVersion) {
+                        ok = ReadDefeated(a_reader, length, state);
                     } else if (type == kRecOwnedCaptiveFaction && version == kOwnedCaptiveFactionVersion) {
                         ok = ReadOwnedCaptiveFactions(a_reader, length, state);
-                    } else if (type == kRecCaptureRelationship &&
-                               (version == 1 || version == kCaptureRelationshipVersion)) {
-                        ok = ReadCaptureRelationships(a_reader, version, length, state);
+                    } else if (type == kRecCaptureRelationship && version == kCaptureRelationshipVersion) {
+                        ok = ReadCaptureRelationships(a_reader, length, state);
                     } else if (type == kRecAISuspension && version == kAISuspensionVersion) {
                         ok = ReadAISuspensions(a_reader, length, state);
                     } else if (type == kRecTruce && version == kTruceVersion) {

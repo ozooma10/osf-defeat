@@ -80,13 +80,13 @@ queues and private JSON fixtures. Fixture directories are created uniquely below
 | Suite | Behavior covered |
 | --- | --- |
 | registry | Duplicate registration, shared handle lifetime, concurrent insertion/lease reads, save epochs, disabled native queue. |
-| config | Defaults, v1/v2/v3 aliases, sorted directory precedence, whole-file rollback, malformed/future files, finite values, reload, eligibility. |
+| config | Defaults, sorted file precedence, removed keys warning as typos, whole-file rollback, malformed/future files, finite values, reload, eligibility. |
 | conditions | Any/all keyword and faction rules, strict form tokens, causes, null actors, invalid/unsupported gates, classification and hostility. |
-| consequence | Legacy/v3 normalization, duplicate IDs, fallback, priority tiers, 64-bit weights and roll intervals, overrides, cooldowns, once per cell. |
-| state | Idempotent/reentrant recovery, AI ownership, player events, capture/recapture/release, rollback, deferred MoveTo arguments, unresolved cleanup, handoff context. |
-| recovery | Invalid times, minimum delay/time scale, legacy timer holds, competing leases, extension/release, automatic recovery, player/NPC watchdog, missing actors. |
+| consequence | Version 1 normalization, removed keys warning as typos, recovery health fraction range, duplicate IDs, fallback, priority tiers, 64-bit weights and roll intervals, overrides by ID only, cooldowns, once per cell. |
+| state | Idempotent/reentrant recovery, fatal exit ownership hand-back and refusals, recovery health fraction, AI ownership, player events, capture/recapture/release, rollback, deferred MoveTo arguments, unresolved cleanup, handoff context. |
+| recovery | Invalid times, minimum delay/time scale, explicit holds, competing leases, extension/release, automatic recovery, player/NPC watchdog discarding a wounded release, missing actors. |
 | events | Registration, removal, slot generations, all six channels, deferred actor resolution, missing VM, clearing subscriptions. |
-| persistence | Real OSFD callback registration, DFT0/CPT0/CAP0/PCF0/TRC0 round trips, v1 migration, every byte truncation, corrupt counts/flags/times, remapping, failed I/O, deferred/stale/inline loads. |
+| persistence | Real OSFD callback registration, DFT0/CPT0/CAP0/PCF0/TRC0 version 1 round trips, recovery health fraction round trip and corrupt-share fallback, every byte truncation, corrupt counts/flags/times, remapping, failed I/O, deferred/stale/inline loads. |
 | damage | Actual detour logic: lethal clamp, pending latch, write-before-queue ordering, immunity, eligibility/resist/early-boot passthrough, stale saves, imminent hysteresis, NPC gates and recent attacker filtering. |
 
 The static test target compiles the real `src/Core` implementations. `native/stubs` and

@@ -28,10 +28,10 @@ namespace OSFDefeat::Consequence
         // Author-facing typo guard: warn on unknown top-level keys. Keys starting with "//" are the
         // JSON-comment convention and stay silent (the parser also accepts real // comments).
         constexpr std::array kKnownConsequenceKeys = {
-            "version"sv, "id"sv, "displayName"sv, "name"sv, "priority"sv, "weight"sv,
-            "autoRecoveryDelaySeconds"sv, "recoverySeconds"sv, "quest"sv,
-            "startQuest"sv, "recoveryMode"sv, "holdRecovery"sv, "leaseTimeoutSeconds"sv,
-            "maxHoldSeconds"sv, "enabled"sv, "cooldownSeconds"sv,
+            "version"sv, "id"sv, "displayName"sv, "priority"sv, "weight"sv,
+            "autoRecoveryDelaySeconds"sv, "recoveryHealthFraction"sv, "quest"sv,
+            "startQuest"sv, "recoveryMode"sv, "leaseTimeoutSeconds"sv,
+            "enabled"sv, "cooldownSeconds"sv,
             "oncePerLocation"sv, "domain"sv, "conditions"sv
         };
 
@@ -52,8 +52,7 @@ namespace OSFDefeat::Consequence
             try {
                 std::ifstream input{ a_path };
                 const auto json = nlohmann::json::parse(input, nullptr, true, true);
-                const int version = json.value("version", 0);
-                if (version != 1 && version != 2 && version != 3) {
+                if (const int version = json.value("version", 0); version != 1) {
                     REX::WARN("[OSFDefeat] consequence JSON {} has unsupported version {}", a_path.string(), version);
                     return std::nullopt;
                 }
@@ -61,9 +60,8 @@ namespace OSFDefeat::Consequence
 
                 const float defaultAutoRecoveryDelaySeconds = Config::DefaultAutoRecoveryDelaySeconds();
                 PlayerConsequence consequence;
-                const auto legacyName = json.value("name", a_path.stem().string());
-                consequence.id = version >= 3 ? json.value("id", std::string{}) : legacyName;
-                consequence.displayName = version >= 3 ? json.value("displayName", legacyName) : legacyName;
+                consequence.id = json.value("id", std::string{});
+                consequence.displayName = json.value("displayName", std::string{});
                 if (consequence.id.empty()) {
                     REX::WARN("[OSFDefeat] consequence JSON {} has no stable id; file skipped", a_path.string());
                     return std::nullopt;
@@ -73,13 +71,20 @@ namespace OSFDefeat::Consequence
                 }
                 consequence.priority = json.value("priority", 0);
                 consequence.weight = std::max(1, json.value("weight", 1));
-                const auto autoRecoveryDelaySeconds = json.contains("autoRecoveryDelaySeconds")
-                    ? json.value("autoRecoveryDelaySeconds", defaultAutoRecoveryDelaySeconds)
-                    : json.value("recoverySeconds", defaultAutoRecoveryDelaySeconds);
+                const auto autoRecoveryDelaySeconds =
+                    json.value("autoRecoveryDelaySeconds", defaultAutoRecoveryDelaySeconds);
                 if (!std::isfinite(autoRecoveryDelaySeconds)) {
                     throw std::runtime_error("autoRecoveryDelaySeconds must be finite");
                 }
                 consequence.autoRecoveryDelaySeconds = std::max(1.0f, autoRecoveryDelaySeconds);
+                const auto recoveryHealthFraction = json.value("recoveryHealthFraction", 1.0f);
+                if (!std::isfinite(recoveryHealthFraction) || recoveryHealthFraction <= 0.0f ||
+                    recoveryHealthFraction > 1.0f) {
+                    // Fail the file rather than silently rounding: an author who wrote 0 (or 50,
+                    // meaning percent) means something specific, and a wrong guess is a wrong ending.
+                    throw std::runtime_error("recoveryHealthFraction must be a share of maximum Health in (0, 1]");
+                }
+                consequence.recoveryHealthFraction = recoveryHealthFraction;
                 if (const auto it = json.find("quest"); it != json.end() && it->is_string() && !it->get<std::string>().empty()) {
                     consequence.quest = it->get<std::string>();
                 }
@@ -89,12 +94,8 @@ namespace OSFDefeat::Consequence
                         throw std::runtime_error("recoveryMode must be automatic or held");
                     }
                     consequence.recoveryMode = it->get<std::string>() == "held" ? RecoveryMode::kHeld : RecoveryMode::kAutomatic;
-                } else {
-                    consequence.recoveryMode = json.value("holdRecovery", false) ? RecoveryMode::kHeld : RecoveryMode::kAutomatic;
                 }
-                consequence.leaseTimeoutSeconds = json.contains("leaseTimeoutSeconds")
-                    ? json.value("leaseTimeoutSeconds", 0.0f)
-                    : json.value("maxHoldSeconds", 0.0f);
+                consequence.leaseTimeoutSeconds = json.value("leaseTimeoutSeconds", 0.0f);
                 consequence.enabled = json.value("enabled", true);
                 consequence.cooldownSeconds = json.value("cooldownSeconds", 0.0f);
                 if (!std::isfinite(consequence.leaseTimeoutSeconds) || !std::isfinite(consequence.cooldownSeconds)) {
@@ -137,8 +138,7 @@ namespace OSFDefeat::Consequence
             try {
                 std::ifstream input{ path };
                 const auto json = nlohmann::json::parse(input, nullptr, true, true);
-                const int version = json.value("version", 0);
-                if (version != 1 && version != 2) {
+                if (const int version = json.value("version", 0); version != 1) {
                     REX::WARN("[OSFDefeat] Overrides.json has unsupported version {}", version);
                     return;
                 }
@@ -151,9 +151,7 @@ namespace OSFDefeat::Consequence
                         continue;
                     }
                     const auto match = std::find_if(a_consequences.begin(), a_consequences.end(),
-                        [&](const PlayerConsequence& a_consequence) {
-                            return a_consequence.id == key || (version == 1 && a_consequence.displayName == key);
-                        });
+                        [&](const PlayerConsequence& a_consequence) { return a_consequence.id == key; });
                     if (match == a_consequences.end()) {
                         REX::INFO("[OSFDefeat] Overrides.json names unknown consequence '{}' (not installed, or ID changed?)", key);
                         continue;

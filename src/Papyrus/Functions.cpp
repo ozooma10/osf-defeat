@@ -83,6 +83,43 @@ namespace OSFDefeat::Papyrus
             });
         }
 
+        bool KillDefeatedActor(std::monostate, RE::Actor* a_actor, RE::Actor* a_killer)
+        {
+            if (!a_actor) {
+                return false;
+            }
+
+            const FormID actorId = a_actor->GetFormID();
+            const FormID killerId = a_killer ? a_killer->GetFormID() : 0;
+            return QueueGameTask([actorId, killerId]() {
+                auto* const actor = RE::TESForm::LookupByID<RE::Actor>(actorId);
+                auto* const killer = killerId ? RE::TESForm::LookupByID<RE::Actor>(killerId) : nullptr;
+                Defeat::KillDefeatedActor(actor, killer);
+            });
+        }
+
+        bool SetRecoveryHealthFraction(std::monostate, RE::Actor* a_actor, float a_fraction)
+        {
+            if (!a_actor || !std::isfinite(a_fraction) || a_fraction <= 0.0f || a_fraction > 1.0f) {
+                return false;
+            }
+            const FormID actorId = a_actor->GetFormID();
+            return QueueGameTask([actorId, a_fraction]() {
+                if (const auto data = DefeatRegistry::Get(actorId)) {
+                    data->recoveryHealthFraction.store(a_fraction, std::memory_order_relaxed);
+                }
+            });
+        }
+
+        float GetRecoveryHealthFraction(std::monostate, RE::Actor* a_actor)
+        {
+            if (!a_actor) {
+                return 0.0f;
+            }
+            const auto data = DefeatRegistry::Get(a_actor->GetFormID());
+            return data ? data->recoveryHealthFraction.load(std::memory_order_relaxed) : 0.0f;
+        }
+
         bool RecoverActorWithTruce(std::monostate, RE::Actor* a_actor, float a_seconds)
         {
             if (!std::isfinite(a_seconds) || a_seconds <= 0 || a_seconds > 3600) {
@@ -170,14 +207,6 @@ namespace OSFDefeat::Papyrus
         float GetAutomaticRecoverySecondsRemaining(std::monostate, RE::Actor* a_actor)
         {
             return Recovery::SecondsRemaining(a_actor);
-        }
-
-        // Compatibility verb: positive seconds schedule automatic recovery; non-positive holds it.
-        bool SetRecoveryTimer(std::monostate, RE::Actor* a_actor, float a_seconds)
-        {
-            return QueueActorOperation(a_actor, [a_seconds](RE::Actor* a_resolvedActor) {
-                Recovery::SetTimer(a_resolvedActor, a_seconds);
-            });
         }
 
         // Defeat lease: a named, watchdog-protected recovery hold.
@@ -430,9 +459,9 @@ namespace OSFDefeat::Papyrus
             return DefeatContext::GetLastPlayerAggressor();
         }
 
-        std::string GetLastPlayerConsequenceName(std::monostate)
+        std::string GetLastPlayerConsequenceDisplayName(std::monostate)
         {
-            return DefeatContext::GetLastPlayerConsequenceName();
+            return DefeatContext::GetLastPlayerConsequenceDisplayName();
         }
 
         std::string GetLastPlayerConsequenceId(std::monostate)
@@ -480,19 +509,18 @@ namespace OSFDefeat::Papyrus
         vm->BindNativeMethod(kClass, "DefeatActor", &DefeatActor, std::nullopt, false);
         vm->BindNativeMethod(kClass, "RecoverActor", &RecoverActor, std::nullopt, false);
         vm->BindNativeMethod(kClass, "RecoverActorWithTruce", &RecoverActorWithTruce, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "KillDefeatedActor", &KillDefeatedActor, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "SetRecoveryHealthFraction", &SetRecoveryHealthFraction, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "GetRecoveryHealthFraction", &GetRecoveryHealthFraction, std::nullopt, false);
         vm->BindNativeMethod(kClass, "EndRecoveryTruce", &EndRecoveryTruce, std::nullopt, false);
         vm->BindNativeMethod(kClass, "IsRecoveryTruceActive", &IsRecoveryTruceActive, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerEquippedWeapon", &GetLastPlayerEquippedWeapon, std::nullopt, false);
         vm->BindNativeMethod(kClass, "HasQuestAlias", &HasQuestAlias, std::nullopt, false);
         vm->BindNativeMethod(kClass, "IsSingleInventoryItemUnreserved", &IsSingleInventoryItemUnreserved, std::nullopt, false);
         vm->BindNativeMethod(kClass, "HasProtectionOverride", &HasProtectionOverride, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RescueActor", &RecoverActor, std::nullopt, false);
         vm->BindNativeMethod(kClass, "SuspendActorAI", &SuspendActorAI, std::nullopt, false);
         vm->BindNativeMethod(kClass, "ResumeActorAI", &ResumeActorAI, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "PacifyActor", &SuspendActorAI, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ReleaseActor", &ResumeActorAI, std::nullopt, false);
         vm->BindNativeMethod(kClass, "IsDefeated", &IsDefeated, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsPacified", &IsActorAISuspended, std::nullopt, false);
         vm->BindNativeMethod(kClass, "IsActorAISuspended", &IsActorAISuspended, std::nullopt, false);
         vm->BindNativeMethod(kClass, "ClassifyActor", &ClassifyActor, std::nullopt, false);
         vm->BindNativeMethod(kClass, "IsNonFlesh", &IsNonFlesh, std::nullopt, false);
@@ -512,24 +540,17 @@ namespace OSFDefeat::Papyrus
         vm->BindNativeMethod(kClass, "UnregisterForActorRecovered", &UnregisterForActorRecovered, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerAggressor", &GetLastPlayerAggressor, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceId", &GetLastPlayerConsequenceId, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceName", &GetLastPlayerConsequenceName, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceDisplayName", &GetLastPlayerConsequenceDisplayName, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceQuest", &GetLastPlayerConsequenceQuest, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerRecoverySeconds", &GetLastPlayerAutoRecoveryDelaySeconds, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerAutoRecoveryDelaySeconds", &GetLastPlayerAutoRecoveryDelaySeconds, std::nullopt, false);
         vm->BindNativeMethod(kClass, "IsLastPlayerRecoveryHeld", &IsLastPlayerRecoveryHeld, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerParticipants", &GetLastPlayerRecentHostileAttackers, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerRecentHostileAttackers", &GetLastPlayerRecentHostileAttackers, std::nullopt, false);
         vm->BindNativeMethod(kClass, "ScheduleAutomaticRecovery", &ScheduleAutomaticRecovery, std::nullopt, false);
         vm->BindNativeMethod(kClass, "HoldRecovery", &HoldRecovery, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetAutomaticRecoverySecondsRemaining", &GetAutomaticRecoverySecondsRemaining, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "SetRecoveryTimer", &SetRecoveryTimer, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetRecoverySecondsRemaining", &GetAutomaticRecoverySecondsRemaining, std::nullopt, false);
         vm->BindNativeMethod(kClass, "AcquireDefeatLease", &AcquireDefeatLease, std::nullopt, false);
         vm->BindNativeMethod(kClass, "ReleaseDefeatLease", &ReleaseDefeatLease, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetDefeatLeaseHolder", &GetDefeatLeaseHolder, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ClaimDefeat", &AcquireDefeatLease, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ReleaseClaim", &ReleaseDefeatLease, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetClaimOwner", &GetDefeatLeaseHolder, std::nullopt, false);
         vm->BindNativeMethod(kClass, "ForceRecoverAll", &ForceRecoverAll, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetDefeatCause", &GetDefeatCause, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerDefeatCause", &GetLastPlayerDefeatCause, std::nullopt, false);

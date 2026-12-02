@@ -64,7 +64,7 @@ fallback path is what runs.
 |---|---|
 | `Plugin/` | Spriggit YAML source for `OSFDefeatBasic.esm` (quests 000800–000806, keyword 000807) |
 | `Scripts/Source/*.psc` | The consequence scripts (one per scenario) |
-| `SFSE/OSFDefeat/Consequences/Player/*.json` | The consequence registrations (v3 schema) |
+| `SFSE/OSFDefeat/Consequences/Player/*.json` | The consequence registrations (`"version": 1`) |
 | `tools/scan_esm.py` | Binary SPEL/FACT/KYWD/MISC FormID scanner (`OSF_SCAN_TYPES=KYWD python … <regex>`) |
 | `Build.ps1` | Compile Papyrus → build ESM via Spriggit → deploy to MO2 |
 
