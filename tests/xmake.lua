@@ -11,7 +11,7 @@ target("osfdefeat-test-core")
         "../src/Core/Truce.cpp", "../src/Core/Defeat.cpp", "../src/Core/Recovery.cpp", "../src/Core/Capture.cpp",
         "../src/Core/Persistence.cpp", "../src/Core/RuntimeMutation.cpp",
         "../src/Core/Eligibility.cpp", "../src/Core/Decision.cpp",
-        "../src/Core/DefeatContext.cpp", "../src/Core/Events.cpp", "native/Doubles.cpp", "native/DamageDriver.cpp")
+        "../src/Core/PlayerAftermath.cpp", "../src/Core/DefeatContext.cpp", "../src/Core/Events.cpp", "native/Doubles.cpp", "native/DamageDriver.cpp")
 target_end()
 
 -- Instrumentation exists only in this explicitly selected, privately staged DLL.
@@ -56,4 +56,14 @@ target("osfdefeat-tests")
     for _, suite in ipairs(suites) do
         add_deps("osfdefeat-" .. suite .. "-tests")
     end
+target_end()
+
+-- Cross-pack integration uses the sibling Surrender payload when explicitly requested.
+target("osfdefeat-airlock-handoff")
+    set_kind("binary")
+    set_default(false)
+    set_group("tests")
+    set_targetdir("$(builddir)/tests")
+    add_deps("osfdefeat-test-core")
+    add_files("airlock/Handoff.cpp", "native/Main.cpp")
 target_end()

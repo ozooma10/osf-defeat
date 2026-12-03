@@ -9,6 +9,7 @@
 #include "Core/DefeatRegistry.h"
 #include "Core/Events.h"
 #include "Core/PlayerDefeat.h"
+#include "Core/PlayerAftermath.h"
 #include "Core/Presentation.h"
 #include "Core/RuntimeMutation.h"
 #include "Core/Truce.h"
@@ -33,6 +34,9 @@ namespace OSFDefeat::Persistence
         constexpr std::uint32_t kRecCaptureRelationship = OSF_PERSISTENCE_FOURCC('C', 'A', 'P', '0');
         constexpr std::uint32_t kRecAISuspension = OSF_PERSISTENCE_FOURCC('P', 'C', 'F', '0');
         constexpr std::uint32_t kRecTruce = OSF_PERSISTENCE_FOURCC('T', 'R', 'C', '0');
+        // This record is optional so existing sidecars remain readable. A committed token
+        // can outlive actor recovery while a quest finishes payment, custody or equipment cleanup.
+        constexpr std::uint32_t kRecAftermathOwner = OSF_PERSISTENCE_FOURCC('O', 'W', 'N', '0');
         constexpr std::uint32_t kTruceVersion = 1;
         constexpr std::uint32_t kDefeatedVersion = 1;
         constexpr std::uint32_t kOwnedCaptiveFactionVersion = 1;
@@ -80,6 +84,7 @@ namespace OSFDefeat::Persistence
             std::vector<PersistedCaptureRelationship> captureRelationships;
             std::vector<AISuspensionRecord> aiSuspensions;
             std::vector<Truce::Record> truces;
+            std::string aftermathOwner;
         };
 
         std::uint8_t         g_clientContext{};
@@ -291,6 +296,11 @@ namespace OSFDefeat::Persistence
                 const auto ownedCaptiveFactions = Engine::SnapshotCaptiveFactions();
                 const auto captureRelationships = Capture::Snapshot();
                 const auto aiSuspensions = Defeat::SnapshotAISuspensions();
+                const auto owner = PlayerAftermath::OwnerToken();
+                if (!owner.empty() && (!a_writer->OpenRecord(a_writer, kRecAftermathOwner, 1) ||
+                    !WriteBytes(a_writer, owner.data(), static_cast<std::uint32_t>(owner.size())))) {
+                    return 0;
+                }
                 if (!SaveDefeated(a_writer, defeated) || !SaveOwnedCaptiveFactions(a_writer, ownedCaptiveFactions) ||
                     !SaveCaptureRelationships(a_writer, captureRelationships) || !SaveAISuspensions(a_writer, aiSuspensions) ||
                     !SaveTruces(a_writer, Truce::Snapshot())) {
@@ -492,6 +502,8 @@ namespace OSFDefeat::Persistence
                 return;
             }
             std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
+            PlayerAftermath::Reset();
+            PlayerAftermath::RestoreOwner(std::move(a_state.aftermathOwner));
             for (auto& record : a_state.defeated) {
                 Defeat::RestoreFromSave(record.formId, record.registeredDay, record.aggressor,
                     record.autoRecoverAtDay, record.leaseExpiresAtDay, std::move(record.leaseHolderId), record.cause,
@@ -536,6 +548,12 @@ namespace OSFDefeat::Persistence
                         ok = ReadCaptureRelationships(a_reader, length, state);
                     } else if (type == kRecAISuspension && version == kAISuspensionVersion) {
                         ok = ReadAISuspensions(a_reader, length, state);
+                    } else if (type == kRecAftermathOwner && version == 1) {
+                        ok = length >= 35 && length <= 512 && state.aftermathOwner.empty();
+                        if (ok) {
+                            state.aftermathOwner.resize(length);
+                            ok = ReadBytes(a_reader, length, state.aftermathOwner.data(), length);
+                        }
                     } else if (type == kRecTruce && version == kTruceVersion) {
                         ok = ReadTruces(a_reader, length, state);
                     }

@@ -6,6 +6,7 @@
 #include "Core/Events.h"
 #include "Core/GameTime.h"
 #include "Core/PlayerDefeat.h"
+#include "Core/PlayerAftermath.h"
 #include "Core/Presentation.h"
 #include "Core/RuntimeMutation.h"
 #include "Core/Truce.h"
@@ -39,6 +40,9 @@ namespace OSFDefeat::Defeat
             return false;
         }
 
+        if (a_victim->IsPlayerRef()) {
+            PlayerAftermath::Reset();
+        }
         Truce::End(*a_victim);
         data->cause = a_cause;
         Engine::ApplyDownState(*a_victim, *data);
@@ -108,6 +112,9 @@ namespace OSFDefeat::Defeat
             return false;
         }
 
+        if (a_actor->IsPlayerRef()) {
+            PlayerAftermath::Reset();
+        }
         const FormID killerId = a_killer ? a_killer->GetFormID() : 0;
         // Same ordering as recovery: leave the registry under the mutation lock before any engine
         // call, so the watchdog, a second verb call and the damage hook all agree this actor is no
@@ -133,6 +140,7 @@ namespace OSFDefeat::Defeat
     std::size_t ForceRecoverAll()
     {
         std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
+        PlayerAftermath::Reset();
         Truce::EndAll();
         std::size_t recovered = 0;
         for (const auto id : DefeatRegistry::Snapshot()) {
@@ -309,6 +317,7 @@ namespace OSFDefeat::Defeat
     void ResetRuntimeState()
     {
         std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
+        PlayerAftermath::Reset();
         Truce::Reset();
         DefeatRegistry::Clear();
         std::unique_lock lock{ g_aiSuspensionsLock };

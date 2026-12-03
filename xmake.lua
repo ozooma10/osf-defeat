@@ -91,6 +91,7 @@ target("OSF Defeat")
         end
         local dataroot = (modsroot and #modsroot > 0) and path.join(modsroot, target:name())
                          or path.join(gameroot, "Data")
+        os.cp(path.join(os.projectdir(), "dist", "OSFDefeatCore.esm"), dataroot)
         for _, config in ipairs(os.files(path.join(os.projectdir(), "dist", "SFSE", "OSFDefeat", "**"))) do
             local rel = path.relative(config, path.join(os.projectdir(), "dist"))
             local dst = path.join(dataroot, rel)

@@ -1,0 +1,32 @@
+FormKey: 000804:OSFDefeatCore.esm
+EditorID: OSFDefeatCoreRescueEnabled
+FormVersion: 582
+Name:
+  TargetLanguage: English
+  Value: Companion rescue
+Description:
+  TargetLanguage: English
+  Value: An active follower who clears the fight and reaches you can help you up.
+Data:
+  MutagenObjectType: FloatGameplayOptionData
+  Value1: 1
+  Value2: 1
+  Max: 1
+  Step: 1
+Rewards:
+- Description:
+    TargetLanguage: English
+    Value: ''
+  SettingValue: 0
+  Name:
+    TargetLanguage: English
+    Value: 'Off'
+  RewardValue: 0
+- Description:
+    TargetLanguage: English
+    Value: ''
+  SettingValue: 1
+  Name:
+    TargetLanguage: English
+    Value: 'On'
+  RewardValue: 0

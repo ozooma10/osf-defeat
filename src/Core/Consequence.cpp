@@ -31,7 +31,7 @@ namespace OSFDefeat::Consequence
             "version"sv, "id"sv, "displayName"sv, "priority"sv, "weight"sv,
             "autoRecoveryDelaySeconds"sv, "recoveryHealthFraction"sv, "quest"sv,
             "startQuest"sv, "recoveryMode"sv, "leaseTimeoutSeconds"sv,
-            "enabled"sv, "cooldownSeconds"sv,
+            "enabled"sv, "cooldownSeconds"sv, "requiresAcceptance"sv,
             "oncePerLocation"sv, "domain"sv, "conditions"sv
         };
 
@@ -96,6 +96,13 @@ namespace OSFDefeat::Consequence
                     consequence.recoveryMode = it->get<std::string>() == "held" ? RecoveryMode::kHeld : RecoveryMode::kAutomatic;
                 }
                 consequence.leaseTimeoutSeconds = json.value("leaseTimeoutSeconds", 0.0f);
+                consequence.requiresAcceptance = json.value("requiresAcceptance", false);
+                if (consequence.requiresAcceptance && (!consequence.HoldsRecovery() || !consequence.quest || !consequence.startQuest)) {
+                    throw std::runtime_error("requiresAcceptance needs a held, startable quest");
+                }
+                if (consequence.requiresAcceptance && consequence.id.size() + sizeof("consequence:") - 1 > 256) {
+                    throw std::runtime_error("consequence ID exceeds the persisted lease holder capacity");
+                }
                 consequence.enabled = json.value("enabled", true);
                 consequence.cooldownSeconds = json.value("cooldownSeconds", 0.0f);
                 if (!std::isfinite(consequence.leaseTimeoutSeconds) || !std::isfinite(consequence.cooldownSeconds)) {
@@ -280,6 +287,7 @@ namespace OSFDefeat::Consequence
         if (pool.empty()) {
             REX::INFO("[OSFDefeat] no eligible consequence; using built-in down-then-recover fallback");
             PlayerConsequence fallback;
+            fallback.builtInFallback = true;
             fallback.id = "osfdefeat.builtin.down_then_recover";
             fallback.displayName = "Down Then Recover";
             fallback.autoRecoveryDelaySeconds = Config::DefaultAutoRecoveryDelaySeconds();
@@ -317,10 +325,14 @@ namespace OSFDefeat::Consequence
 
     void MarkFired(const PlayerConsequence& a_consequence, RE::Actor* a_victim)
     {
+        MarkFiredInCell(a_consequence, CellOf(a_victim));
+    }
+
+    void MarkFiredInCell(const PlayerConsequence& a_consequence, FormID cell)
+    {
         if (a_consequence.cooldownSeconds <= 0.0f && !a_consequence.oncePerLocation) {
             return;
         }
-        const FormID cell = CellOf(a_victim);
         std::unique_lock lock{ g_lock };
         auto& fired = g_fired[a_consequence.id];
         fired.lastFired = std::chrono::steady_clock::now();

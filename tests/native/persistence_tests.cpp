@@ -1,5 +1,6 @@
 #include "Test.h"
 #include "Core/Persistence.h"
+#include "Core/PlayerAftermath.h"
 #include "External/OSFPersistenceAPI.h"
 using namespace Test;
 namespace {
@@ -208,4 +209,31 @@ TEST(recovery_health_fraction_round_trips_and_corrupt_shares_recover_whole) {
     Set(corrupt.records[0],corrupt.records[0].bytes.size()-4,-3.0f);
     Revert(); CHECK(corrupt.Load()); Drain();
     data=DefeatRegistry::Get(1); CHECK(data); if(data) CHECK(data->recoveryHealthFraction.load()==1.0f);
+}
+TEST(restored_pending_offer_returns_control_without_restarting_and_committed_owner_survives_load)
+{
+    Connect();
+    RE::PlayerCharacter player; Add(player); RE::PlayerCharacter::instance=&player;
+    RE::TESForm assessment; Add(assessment,"OSFDefeatCoreAssessmentQuest");
+    CHECK(Defeat::DefeatActor(&player,nullptr,DefeatCause::kHealth));
+    Consequence::PlayerConsequence c;
+    c.id="test.airlock"; c.quest="KnownAirlockQuest"; c.recoveryMode=Consequence::RecoveryMode::kHeld; c.requiresAcceptance=true;
+    PlayerAftermath::Begin(player,c,DefeatCause::kHealth);
+    CHECK(PlayerAftermath::ResolveAssessment(PlayerAftermath::GetAssessmentToken(),true));
+    Recovery::Tick();
+    const auto offered=PlayerAftermath::GetOffer(c.id);
+    Archive pending; CHECK(pending.Save());
+    CHECK(PlayerAftermath::Accept(c.id,offered));
+    CHECK(Defeat::RecoverActor(&player,true,30));
+    Archive committed; CHECK(committed.Save());
+    client.revert(client.context); CHECK(!PlayerAftermath::IsOwner(offered));
+    CHECK(pending.Load()); Persistence::ApplyPending();
+    CHECK(!PlayerAftermath::Accept(c.id,offered));
+    startedQuest.clear(); Recovery::Tick();
+    CHECK(startedQuest.empty() && !Defeat::IsDefeated(&player) && Truce::IsActive(player.id));
+    CHECK(Near(restoredHealthFraction,0.25f));
+    client.revert(client.context); CHECK(committed.Load()); Persistence::ApplyPending();
+    CHECK(PlayerAftermath::IsOwner(offered) && !Defeat::IsDefeated(&player));
+    Defeat::ForceRecoverAll();
+    CHECK(!PlayerAftermath::IsOwner(offered));
 }

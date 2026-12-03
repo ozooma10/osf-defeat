@@ -22,8 +22,8 @@ Starfield, SFSE, Address Library, and OSF Animation requirements with the releas
 
 | Product | Responsibility | Release relationship |
 | --- | --- | --- |
-| **OSF Defeat** | Defeat/recovery state, context, player consequence selection, handoff, persistence, and cleanup of framework-owned changes. | Independently installable; includes a plain down/recover fallback. Requires its documented runtime dependencies, including OSF Animation. |
-| **Basic Consequences** | A small optional starter pack and readable integration examples: robbery, injuries, custody, and recovery. | Separate ESM/payload, offered alongside the framework; replaceable without requiring Shadows. |
+| **OSF Defeat** | Defeat/recovery state, context, player consequence selection, handoff, persistence, and cleanup of framework-owned changes. | Ships companion assessment, wounded retreat, limited robbery, eligible vanilla custody and a protected exit if handoff fails. Requires its documented runtime dependencies, including OSF Animation. |
+| **Basic Consequences** | Six optional consequences and integration examples covering robbery, injuries, custody and recovery. | Separate ESM/payload, offered alongside the framework; replaceable without requiring Shadows. |
 | **Shadows** | Personal nemeses, theft, blackout/wake-up, hunt objectives, and any pack-specific traits or rewards. | Separate optional ESM/payload depending on OSF Defeat; its content milestones do not gate the framework release. |
 
 The framework owns the technical transition. Content owns its meaning: what is taken,
@@ -58,6 +58,7 @@ feature being useful to Shadows does not by itself make its gameplay policy a co
 | **Player defeat** | Intercept supported lethal Health damage; expose scripted defeat and processing/resistance controls; enter one coherent down-state and recover with working movement, camera, and combat input. |
 | **NPC primitives** | Public defeat/recover, actor events, AI suspension/restoration, captive-faction and capture/release/query verbs for validated humanoid contexts. These let content manage NPCs without imposing a default capture story. |
 | **Recovery and ownership** | Automatic recovery, held recovery, exclusive lease acquisition/renewal/release, default-enabled watchdog, and console emergency recovery. Existing post-recovery truce remains an explicit API with documented attack-integration limits. |
+| **Player aftermath** | The core gives a nearby companion a bounded rescue window. A winning encounter can preflight and accept a generation-specific offer. Refusal, load during preparation and an unanswered offer return the player to wounded recovery without another selection. |
 | **Player consequence selection** | Stable IDs, enabled/priority/weight, actor keyword/faction and cause conditions, cooldowns, once-per-cell behavior, user overrides, JSON reload, and safe fallback when nothing is eligible. |
 | **Handoff and context** | Optional quest start, player and actor callbacks, existing context getters, and conservative actor-reservation queries. Authors confirm resulting state before dependent actions; native mutation return values indicate request acceptance. |
 | **Persistence and cleanup** | Save/load and 3D reattachment of framework state; no work from a previous save mutating a new one; ownership-aware cleanup, with unresolved references retained and reported for retry. |
@@ -97,6 +98,7 @@ integration gaps, fixing failures, and documenting the contract rather than addi
 | Area | Current evidence / limitation |
 | --- | --- |
 | Native framework, version 1 schema, selection, holds, capture, fatal exit, events, persistence | Implemented; native and runtime coverage is indexed in [tests/README.md](tests/README.md). Offline tests do not validate game addresses or real engine behavior. |
+| Core player defeat and airlock handoff | `tools/test-airlock-handoff.ps1` exercises the shipped airlock rule through the native selection path. `tools/test-core-game.ps1 -Case CoreOnly`, `-Case Accepted` and `-Case CannotStart` are separate isolated game checks. Record game runs independently of the native suite. |
 | Basic Consequences | Six scenarios exist in a separate pack. [TESTPLAN.md](TESTPLAN.md) records controlled live combat and recovery evidence; full custody accounting and broader natural-encounter coverage remain distinct gaps. |
 | Shared additions exercised by Shadows | Truce, actor-reservation checks, interruption and save/load behavior have focused evidence. [API documentation](docs/papyrus-api.md) describes limitations, including custom attack producers. |
 | Minimal Shadows | One-slot hunt, theft, blackout, traits, recovery truce, and cleanup are staged and have controlled-fixture evidence. [Implementation record](docs/MINIMAL-SHADOWS-IMPLEMENTATION.md) separates that evidence from open world acceptance. |
@@ -158,7 +160,7 @@ by a pack still block the affected framework contract until fixed or explicitly 
 
 ## Basic Consequences: optional starter pack
 
-Keep the existing small pack as the default content option and reference consumer.
+Keep the six-outcome pack available as an optional expansion and reference consumer. The framework ships its own stock quests in `OSFDefeatCore.esm`.
 Its separate installation remains replaceable; the core must function without it.
 
 For its accompanying release:

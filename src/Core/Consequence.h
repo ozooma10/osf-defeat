@@ -37,6 +37,8 @@ namespace OSFDefeat::Consequence
         bool startQuest{ true };       // dispatch Quest.Start on the resolved `quest` token
         RecoveryMode recoveryMode{ RecoveryMode::kAutomatic };
         float leaseTimeoutSeconds{ 0.0f };  // watchdog deadline for held recovery; <= 0 = config watchdogSeconds
+        bool builtInFallback{ false };  // set by selection only when no authored rule qualifies
+        bool requiresAcceptance{ false }; // explicit prepare/commit handshake for held quest outcomes
         bool enabled{ true };          // authoring kill-switch; also user-overridable via Overrides.json
         float cooldownSeconds{ 0.0f };  // real seconds between firings (session-scoped); <= 0 = none
         bool oncePerLocation{ false };  // at most once per cell per session (parentCell proxy; GetCurrentLocation is RE-blocked)
@@ -61,5 +63,6 @@ namespace OSFDefeat::Consequence
     // Arbitration bookkeeping: call once when the selected consequence actually fires.
     // Stamps the cooldown clock and the oncePerLocation cell. Game thread.
     void MarkFired(const PlayerConsequence& a_consequence, RE::Actor* a_victim);
+    void MarkFiredInCell(const PlayerConsequence& a_consequence, FormID a_cell);
     void ResetRuntimeState();
 }

@@ -10,6 +10,7 @@ namespace OSFDefeat::DefeatContext
         {
             FormID aggressor{ 0 };
             FormID equippedWeapon{ 0 };
+            bool aggressorHostile{};
             std::string consequenceId;
             std::string consequenceDisplayName;
             std::string consequenceQuest;
@@ -23,9 +24,10 @@ namespace OSFDefeat::DefeatContext
     }
 
     void SetPlayerContext(RE::Actor* a_aggressor, const Consequence::PlayerConsequence& a_consequence,
-        const std::vector<RE::Actor*>& a_recentHostileAttackers, DefeatCause a_cause, FormID a_equippedWeapon)
+        const std::vector<RE::Actor*>& a_recentHostileAttackers, DefeatCause a_cause, FormID a_equippedWeapon, bool a_aggressorHostile)
     {
         PlayerContext next;
+        next.aggressorHostile = a_aggressorHostile;
         next.aggressor = a_aggressor ? a_aggressor->GetFormID() : 0;
         next.consequenceId = a_consequence.id;
         next.consequenceDisplayName = a_consequence.displayName;
@@ -40,6 +42,21 @@ namespace OSFDefeat::DefeatContext
 
         std::unique_lock lock{ g_lock };
         g_playerContext = std::move(next);
+    }
+
+    void SetConsequence(const Consequence::PlayerConsequence& a_consequence)
+    {
+        std::unique_lock lock{ g_lock };
+        g_playerContext.consequenceId = a_consequence.id;
+        g_playerContext.consequenceDisplayName = a_consequence.displayName;
+        g_playerContext.consequenceQuest = a_consequence.quest.value_or("");
+        g_playerContext.autoRecoveryDelaySeconds = a_consequence.HoldsRecovery() ? -1.0f : a_consequence.autoRecoveryDelaySeconds;
+    }
+
+    bool WasLastPlayerAggressorHostile()
+    {
+        std::shared_lock lock{ g_lock };
+        return g_playerContext.aggressorHostile;
     }
 
     void ClearPlayerContext()

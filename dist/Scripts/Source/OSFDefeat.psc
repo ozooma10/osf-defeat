@@ -168,6 +168,19 @@ Bool Function UnregisterForActorRecovered(Int aiToken) global native
 
 Actor Function GetLastPlayerAggressor() global native
 String Function GetLastPlayerConsequenceId() global native
+
+; Natural player defeats first give the core a bounded assessment window. These token decisions
+; are synchronous. Capture the token before latent work. A false decision result is final for that
+; caller. Only the winner may change the world. Post-acceptance gear cleanup belongs to its quest.
+String Function GetPlayerAssessmentToken() global native
+Bool Function ResolvePlayerAssessment(String asToken, Bool abAllowEncounters) global native
+String Function GetPlayerConsequenceOffer(String asConsequenceID) global native
+Bool Function AcceptPlayerConsequence(String asConsequenceID, String asOfferToken) global native
+Bool Function DeclinePlayerConsequence(String asConsequenceID, String asOfferToken) global native
+Bool Function IsPlayerConsequenceOwner(String asToken) global native
+Bool Function WasLastPlayerAggressorHostile() global native
+; True for a living, upright actor with normal life state and no paralysis. Scene/AI/range checks are separate.
+Bool Function CanActInAftermath(Actor akActor) global native
 String Function GetLastPlayerConsequenceDisplayName() global native
 String Function GetLastPlayerConsequenceQuest() global native
 ; > 0 when automatic recovery is scheduled, -1 while recovery is held.

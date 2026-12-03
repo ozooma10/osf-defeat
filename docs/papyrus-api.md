@@ -1,6 +1,6 @@
 # OSF Defeat Papyrus API
 
-`OSFDefeat.psc` is the public alpha API. Calls that mutate game state use the native engine task queue. They may execute inline when already on its drain owner; otherwise they run in a later drain. Their `Bool` return value means the request was accepted for dispatch, not that the operation succeeded. Confirm state with the matching query/callback before starting a dependent transition (for example, wait until `IsDefeated(actor)` is false before handing the player to another quest pipeline).
+`OSFDefeat.psc` is the public alpha API. Actor mutations use the engine task queue and can run immediately on its drain owner. For those calls a true result confirms dispatch. Check the matching query or callback before a dependent transition, such as waiting for `IsDefeated(actor)` to clear before sending the player to jail. The three ownership decisions `ResolvePlayerAssessment`, `AcceptPlayerConsequence` and `DeclinePlayerConsequence` return their final decision synchronously.
 
 ## Verbs
 
@@ -138,9 +138,7 @@ so a broken consumer can never strand the player. Rules:
 - Acquisition by a **different** holder is refused. Calls are queued to the game thread; confirm with `GetDefeatLeaseHolder`.
 - `ReleaseDefeatLease` (holder ID must match) ends the lease and resumes the default recovery timer.
 - `RecoverActor` always works, lease or not.
-- A consequence with `"recoveryMode": "held"` automatically leases under `consequence:<id>`, with
-  `"leaseTimeoutSeconds"` (or the settings default) as its deadline, so JSON packs get watchdog
-  protection without writing a line of script.
+- A committed held consequence uses `consequence:<id>` and the configured `leaseTimeoutSeconds` or framework watchdog. For an opt-in rule, Defeat owns the short `core:offer` lease until your quest accepts.
 - The player's held down-states are **always** watchdog-protected, even without a lease. NPC
   held entries are deadline-checked only when leased; a held NPC captive is a legitimate
   long-term state.
@@ -301,9 +299,75 @@ and quest items conservatively.
 
 `GetLastPlayerConsequenceId` is the stable machine identity; `GetLastPlayerConsequenceDisplayName` is the user-facing label, which may be changed or localized and is never used for matching. `GetLastPlayerRecentHostileAttackers` returns the aggressor plus recent damage sources that are still live and hostile. `recentHostileAttackerRadius` (settings JSON, default 4096 units, `0` = no radius filter) drops distant entries. The list comes from actual damage events, so it contains combatants rather than bystanders.
 
-### Consequence quest start
+### Author a quest that can decline
 
-If a selected consequence carries a `quest` token that resolves to a real quest — by **editorID** first, then as a hex FormID (`"0x00012345"`) — the framework dispatches `Quest.Start` on it before broadcasting `OnPlayerConsequenceStarted`, so the quest is already running when the callback fires. A token that resolves to nothing stays a plain content string (previous behavior). Per-consequence `"startQuest": false` opts out of the auto-start.
+Place a JSON file under `Data/SFSE/OSFDefeat/Consequences/Player/`. Give the quest its own repeatable editor ID and attach the script below. Replace the marker keyword and editor ID with forms supplied by your pack.
+
+```json
+{
+  "version": 1,
+  "id": "example.site_recovery",
+  "displayName": "Site Recovery",
+  "priority": 15,
+  "quest": "ExampleSiteRecoveryQuest",
+  "recoveryMode": "held",
+  "leaseTimeoutSeconds": 60,
+  "requiresAcceptance": true,
+  "conditions": {
+    "cause": "health",
+    "victim": { "keywords": ["ExampleSiteReady"] }
+  }
+}
+```
+
+```papyrus
+Scriptname ExampleSiteRecovery extends Quest
+
+Event OnQuestInit()
+    String id = "example.site_recovery"
+    String token = OSFDefeat.GetPlayerConsequenceOffer(id)
+    If token != ""
+        Actor player = Game.GetPlayer()
+        Actor attacker = OSFDefeat.GetLastPlayerAggressor()
+        If OSFDefeat.CanActInAftermath(attacker) && attacker.GetParentCell() == player.GetParentCell()
+            If OSFDefeat.AcceptPlayerConsequence(id, token)
+                Debug.Notification("The fighting has stopped. You can withdraw.")
+                OSFDefeat.RecoverActorWithTruce(player, 30.0)
+            EndIf
+        Else
+            OSFDefeat.DeclinePlayerConsequence(id, token)
+        EndIf
+    EndIf
+    Stop()
+EndEvent
+```
+
+At the lethal hit, Defeat captures the context and reserves one eligible rule using effective priority and weight. The highest priority wins, with a weighted roll among peers. Eligibility at this point is a hint for your preflight. The companion may still rescue the player before your quest receives a turn. Inside `OnQuestInit`, recheck all hard requirements such as the captor, door, exit and an available scene. Do this before moving actors, taking items, starting scenes or charging fees. A failed or empty token ends this attempt.
+
+A positive `AcceptPlayerConsequence` immediately commits that offer and assigns the player lease `consequence:<id>`. It also spends cooldown and once-per-cell history for the original defeat cell. Only then does Defeat broadcast the started event. For an encounter with waits, save the accepted token and check `IsPlayerConsequenceOwner(token)` before delayed effects. While the player should still be down, check the lease holder as well. After acceptance, the pack owns normal completion, interruption cleanup and any resources it changed. The lease watchdog remains the emergency exit.
+
+A positive decline consumes the pending offer. An unstartable quest, an eight-second preparation timeout, or loading a save during preparation also ends the attempt. Defeat sets the context to `osfdefeat.core.recovery` and recovers in place at 25% Health with a 30-second truce. These paths skip the started event, any second selection and the rule's usage history. A committed token survives save/load and normal recovery until the next player defeat, emergency cleanup or a different loaded save supersedes it. Guards against replaying a completed item transfer are the pack's responsibility.
+
+### Assessment and offer queries
+
+```papyrus
+String Function GetPlayerAssessmentToken() global native
+Bool Function ResolvePlayerAssessment(String asToken, Bool abAllowEncounters) global native
+String Function GetPlayerConsequenceOffer(String asConsequenceID) global native
+Bool Function AcceptPlayerConsequence(String asConsequenceID, String asOfferToken) global native
+Bool Function DeclinePlayerConsequence(String asConsequenceID, String asOfferToken) global native
+Bool Function IsPlayerConsequenceOwner(String asToken) global native
+Bool Function WasLastPlayerAggressorHostile() global native
+Bool Function CanActInAftermath(Actor akActor) global native
+```
+
+The bundled `OSFDefeatCoreAssessmentQuest` owns the first two calls. It has up to 15 seconds to resolve a natural defeat. Passing true releases the reserved winner for dispatch on the next framework tick. Passing false grants the bundled quest the `core:aftermath` lease for companion rescue or wounded recovery. These tokens are single-use and tied to the current defeat. A direct scripted `DefeatActor` uses the caller's existing orchestration.
+
+`WasLastPlayerAggressorHostile` reports hostility sampled before down-state pacification and returns false when that evidence is unavailable. `CanActInAftermath` checks a living actor's life state and paralysis. Packs should also check loaded state, site, distance, AI availability and any role-specific requirements.
+
+### Existing event-driven rules
+
+A rule that omits `requiresAcceptance` keeps its existing dispatch semantics. Defeat resolves the quest token by editor ID, then hex FormID, and requests `Quest.Start` before broadcasting the started event. The callback confirms consequence selection. A token that does not resolve remains available as a content string. Set `"startQuest": false` for listener-only content. Opt-in rules require a held, startable quest.
 
 ## Actor Events (player + NPC)
 

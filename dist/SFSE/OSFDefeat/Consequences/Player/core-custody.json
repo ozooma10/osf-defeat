@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "osfdefeat.core.custody",
+  "displayName": "Security Custody",
+  "priority": 21,
+  "weight": 1,
+  "domain": "onfoot",
+  "quest": "OSFDefeatCoreAftermathQuest",
+  "recoveryMode": "held",
+  "requiresAcceptance": true,
+  "leaseTimeoutSeconds": 30,
+  "recoveryHealthFraction": 0.25,
+  "conditions": {
+    "cause": "health",
+    "aggressor": {
+      "factions": [
+        "0x0015983F",
+        "0x00052ADC",
+        "0x00096529",
+        "0x0009652A"
+      ],
+      "match": "any"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+FormKey: 000801:OSFDefeatCore.esm
+EditorID: OSFDefeatCoreAftermathQuest
+FormVersion: 582
+VirtualMachineAdapter:
+  Scripts:
+  - Name: OSFDefeatCoreAftermath
+    Properties:
+    - MutagenObjectType: ScriptObjectProperty
+      Name: Recovery
+      Object: 000802:OSFDefeatCore.esm
+  Versioning:
+  - Break0
+  ExtraBindDataVersion: 0
+  Script:
+    Name: ''
+Name:
+  TargetLanguage: English
+  Value: OSF Defeat local aftermath
+Data:
+  Flags: []
+  Priority: 55
+  Unused: '0x000000'
+UnusedConditions: []
+NextAliasID: 0
+Aliases: []

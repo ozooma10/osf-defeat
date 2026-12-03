@@ -8,7 +8,9 @@
 namespace OSFDefeat::DefeatContext
 {
     // Recent attackers are the non-null actors collected by PlayerDefeat on the game thread.
-    void SetPlayerContext(RE::Actor* a_aggressor, const Consequence::PlayerConsequence& a_consequence, const std::vector<RE::Actor*>& a_recentHostileAttackers = {}, DefeatCause a_cause = DefeatCause::kNone, FormID a_equippedWeapon = 0);
+    void SetPlayerContext(RE::Actor* a_aggressor, const Consequence::PlayerConsequence& a_consequence, const std::vector<RE::Actor*>& a_recentHostileAttackers = {}, DefeatCause a_cause = DefeatCause::kNone, FormID a_equippedWeapon = 0, bool a_aggressorHostile = false);
+    void SetConsequence(const Consequence::PlayerConsequence& a_consequence);
+    [[nodiscard]] bool WasLastPlayerAggressorHostile();
     void ClearPlayerContext();
 
     [[nodiscard]] RE::Actor* GetLastPlayerAggressor();

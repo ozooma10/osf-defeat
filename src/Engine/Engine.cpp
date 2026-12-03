@@ -3,6 +3,7 @@
 #include "Engine/Engine.h"
 
 #include "Core/Config.h"
+#include "Core/PlayerDefeat.h"
 #include "Core/RuntimeMutation.h"
 
 #include "RE/B/BSPointerHandle.h"
@@ -109,6 +110,11 @@ namespace OSFDefeat::Engine
             return id ? RE::TESForm::LookupByID<RE::TESFaction>(id) : nullptr;
         }
     }
+    bool CanActInAftermath(RE::Actor& a_actor)
+    {
+        return LifeStateOf(a_actor) == RE::ACTOR_LIFE_STATE::kAlive && !a_actor.IsParalyzed() && !IsDead(a_actor);
+    }
+
     RE::ActorValueInfo* HealthAV()
     {
         const auto* const avs = RE::ActorValue::GetSingleton();
@@ -158,10 +164,16 @@ namespace OSFDefeat::Engine
             if (current < target) {
                 owner.RestoreActorValue(*av, target - current);
             } else if (current > target) {
-                owner.SetActorValue(*av, target);
+                // Change the current pool through its damage modifier, preserving Health capacity.
+                REX::INFO("[OSFDefeat] adjusting wounded Health {:08X}: current {:.2f}, target {:.2f}, max {:.2f}",
+                    a_actor.GetFormID(), current, target, maxHealth);
+                if (!PlayerDefeat::ApplyRecoveryHealthDelta(owner, *av, target - current)) {
+                    REX::WARN("[OSFDefeat] wounded recovery unavailable: Health hook not installed");
+                }
             }
-            if (owner.GetActorValue(*av) < 1.0f) {
-                owner.SetActorValue(*av, target);
+            if (a_fraction < 1.0f) {
+                REX::INFO("[OSFDefeat] recovery Health {:08X}: {:.2f} -> {:.2f} (target {:.2f}, max {:.2f} -> {:.2f})",
+                    a_actor.GetFormID(), current, owner.GetActorValue(*av), target, maxHealth, owner.GetPermanentActorValue(*av));
             }
         }
 
@@ -255,8 +267,8 @@ namespace OSFDefeat::Engine
 
     void RestoreState(RE::Actor& a_actor, const ActiveDefeat& a_defeat, bool a_preserveFaction)
     {
-        RestoreHealthToFraction(a_actor, a_defeat.recoveryHealthFraction.load(std::memory_order_relaxed));
         RestoreOwnedStateAndFaction(a_actor, a_defeat, a_preserveFaction);
+        RestoreHealthToFraction(a_actor, a_defeat.recoveryHealthFraction.load(std::memory_order_relaxed));
     }
 
     void RestoreStateForFatalExit(RE::Actor& a_actor, const ActiveDefeat& a_defeat, bool a_preserveFaction)

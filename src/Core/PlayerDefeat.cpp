@@ -9,7 +9,7 @@
 #include "Core/DefeatContext.h"
 #include "Core/Events.h"
 #include "Core/DefeatRegistry.h"
-#include "Core/QuestHandoff.h"
+#include "Core/PlayerAftermath.h"
 #include "Core/Recovery.h"
 #include "Core/Truce.h"
 #include "Core/RuntimeMutation.h"
@@ -404,6 +404,17 @@ namespace OSFDefeat::PlayerDefeat
         }
     }
 
+    bool ApplyRecoveryHealthDelta(RE::ActorValueOwner& a_owner, const RE::ActorValueInfo& a_health, float a_delta)
+    {
+        if (!g_original) {
+            return false;
+        }
+        // This is the same validated 101587 entry as a credited hit. Bypass only our
+        // own defeat-imminent observation for this unattributed, framework-owned write.
+        g_original(&a_owner, RE::ACTOR_VALUE_MODIFIER::kDamage, a_health, a_delta, nullptr);
+        return true;
+    }
+
     bool SetResistWindow(RE::Actor* a_actor, float a_seconds)
     {
         if (!a_actor || !std::isfinite(a_seconds)) {
@@ -449,46 +460,13 @@ namespace OSFDefeat::PlayerDefeat
         // recent-hostile-attacker filter keys on.
         const auto recentHostileAttackers = CollectRecentHostileAttackers(*player, a_aggressor, Config::RecentHostileAttackerRadius());
         const auto equippedWeapon = Engine::PrimaryWeaponFormID(*player);
+        const bool aggressorHostile = a_aggressor && a_aggressor->IsHostileToActor(player);
         if (!Defeat::DefeatActor(player, a_aggressor, a_cause)) {
             return;
         }
-        Consequence::MarkFired(consequence, player);  // stamp cooldown / oncePerLocation arbitration state
-        g_imminentSignaled.store(false);          // re-arm the defeat-imminent signal for the next fight
-
-        if (auto data = DefeatRegistry::Get(player->GetFormID())) {
-            // Seed the share of Health recovery hands back. Content may rewrite it mid-scene once it
-            // knows which ending it is playing; the watchdog resets it if the scene never gets there.
-            data->recoveryHealthFraction.store(consequence.recoveryHealthFraction, std::memory_order_relaxed);
-            if (consequence.HoldsRecovery()) {
-                // Held for content: the consequence owns the down-state and must end it via
-                // RecoverActor (or ScheduleAutomaticRecovery / ReleaseDefeatLease). The lease is armed on its
-                // behalf so a consequence that errors out gets watchdog-recovered, not stranded.
-                const float hold = consequence.leaseTimeoutSeconds > 0.0f ? consequence.leaseTimeoutSeconds : Config::WatchdogSeconds();
-                data->autoRecoverAtDay = 0.0f;
-                data->SetLeaseHolderId(std::format("consequence:{}", consequence.id));
-                data->leaseExpiresAtDay = hold > 0.0f ? Recovery::DeadlineForSeconds(hold) : 0.0f;
-            } else {
-                data->autoRecoverAtDay = Recovery::DeadlineForSeconds(consequence.autoRecoveryDelaySeconds);
-            }
-        }
-
-        if (consequence.HoldsRecovery()) {
-            REX::INFO("[OSFDefeat] player consequence '{}' selected; recovery held for content", consequence.id);
-        } else {
-            REX::INFO("[OSFDefeat] player consequence '{}' selected; automatic recovery in {:.2f}s", consequence.id, consequence.autoRecoveryDelaySeconds);
-        }
-
-        // Stage the handoff payload (read back through the GetLastPlayer* Papyrus
-        // getters) — including the recent-hostile-attacker snapshot (Acheron
-        // member-list parity) — then start the consequence quest, then notify content
-        // consumers such as OSF Surrender. Context-before-quest so a quest's
-        // OnQuestInit can already read the payload. We are on the game thread here,
-        // so the VM dispatches are safe.
-        DefeatContext::SetPlayerContext(a_aggressor, consequence, recentHostileAttackers, a_cause, equippedWeapon);
-        if (consequence.quest && consequence.startQuest) {
-            QuestHandoff::TryStartQuestToken(*consequence.quest);
-        }
-        Events::BroadcastPlayerConsequenceStarted();
+        g_imminentSignaled.store(false);
+        DefeatContext::SetPlayerContext(a_aggressor, consequence, recentHostileAttackers, a_cause, equippedWeapon, aggressorHostile);
+        PlayerAftermath::Begin(*player, consequence, a_cause);
     }
 
     void Install()

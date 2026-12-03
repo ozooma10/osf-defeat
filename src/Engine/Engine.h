@@ -16,6 +16,7 @@ namespace OSFDefeat::Engine
 		return static_cast<const RE::TESObjectREFR&>(a_actor).IsDead(true);
 	}
 
+    [[nodiscard]] bool CanActInAftermath(RE::Actor& a_actor);
 	[[nodiscard]] RE::ActorValueInfo* HealthAV();
 	[[nodiscard]] RE::ActorValueOwner& AVOwnerOf(RE::Actor& a_actor);
 

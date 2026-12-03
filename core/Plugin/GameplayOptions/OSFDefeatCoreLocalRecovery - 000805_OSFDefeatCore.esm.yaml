@@ -1,0 +1,33 @@
+FormKey: 000805:OSFDefeatCore.esm
+EditorID: OSFDefeatCoreLocalRecovery
+FormVersion: 582
+Name:
+  TargetLanguage: English
+  Value: Wounded retreat
+Description:
+  TargetLanguage: English
+  Value: Recover hurt with a brief truce and a chance to withdraw. Turn this off for
+    ordinary recovery in place.
+Data:
+  MutagenObjectType: FloatGameplayOptionData
+  Value1: 1
+  Value2: 1
+  Max: 1
+  Step: 1
+Rewards:
+- Description:
+    TargetLanguage: English
+    Value: ''
+  SettingValue: 0
+  Name:
+    TargetLanguage: English
+    Value: 'Off'
+  RewardValue: 0
+- Description:
+    TargetLanguage: English
+    Value: ''
+  SettingValue: 1
+  Name:
+    TargetLanguage: English
+    Value: 'On'
+  RewardValue: 0

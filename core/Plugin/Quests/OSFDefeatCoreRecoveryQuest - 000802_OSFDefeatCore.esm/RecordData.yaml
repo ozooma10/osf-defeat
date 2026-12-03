@@ -1,0 +1,51 @@
+FormKey: 000802:OSFDefeatCore.esm
+EditorID: OSFDefeatCoreRecoveryQuest
+FormVersion: 582
+VirtualMachineAdapter:
+  Scripts:
+  - Name: OSFDefeatCoreRecovery
+    Properties:
+    - MutagenObjectType: ScriptObjectProperty
+      Name: ActorTypeHuman
+      Object: 25E194:Starfield.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: RecoveryMarker
+      Object: 000803:OSFDefeatCore.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: SuitBody
+      Object: 23C7C0:Starfield.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: Helmet
+      Object: 23C7C1:Starfield.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: Pack
+      Object: 23C7BF:Starfield.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: NeedsSuit
+      Object: 0B1205:Starfield.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: Hazardous
+      Object: 11F365:Starfield.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: MarkerBase
+      Object: 000034:Starfield.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: LocalRecovery
+      Object: 000805:OSFDefeatCore.esm
+  Versioning:
+  - Break0
+  ExtraBindDataVersion: 0
+  Script:
+    Name: ''
+Name:
+  TargetLanguage: English
+  Value: OSF Defeat recovery
+Data:
+  Flags:
+  - StartGameEnabled
+  - StartsEnabled
+  Priority: 55
+  Unused: '0x000000'
+UnusedConditions: []
+NextAliasID: 0
+Aliases: []

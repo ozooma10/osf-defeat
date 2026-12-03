@@ -7,6 +7,7 @@
 #include "Core/DefeatRegistry.h"
 #include "Core/GameTime.h"
 #include "Core/Presentation.h"
+#include "Core/PlayerAftermath.h"
 #include "Core/Persistence.h"
 #include "Core/RuntimeMutation.h"
 #include "Core/Truce.h"
@@ -187,6 +188,7 @@ namespace OSFDefeat::Recovery
     {
         std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
         Truce::Tick();
+        PlayerAftermath::Tick();
         const float now = GameTime::NowDay();
         const float watchdogSeconds = Config::WatchdogSeconds();
         for (const auto actorId : DefeatRegistry::Snapshot()) {
@@ -220,6 +222,9 @@ namespace OSFDefeat::Recovery
                 // A consequence that asked to release its victim wounded did not get to its ending,
                 // so the watchdog does not honour that request: the guarantee here is a whole actor,
                 // not a tuned one.
+                if (actorId == 0x14) {
+                    PlayerAftermath::Reset();  // the timed-out owner may unwind, but cannot begin another effect
+                }
                 activeDefeat->recoveryHealthFraction.store(1.0f, std::memory_order_relaxed);
                 if (auto* const actor = RE::TESForm::LookupByID<RE::Actor>(actorId)) {
                     Defeat::RecoverActor(actor, true);

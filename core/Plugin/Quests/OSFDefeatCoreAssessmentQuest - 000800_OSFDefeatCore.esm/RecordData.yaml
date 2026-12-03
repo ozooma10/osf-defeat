@@ -1,0 +1,28 @@
+FormKey: 000800:OSFDefeatCore.esm
+EditorID: OSFDefeatCoreAssessmentQuest
+FormVersion: 582
+VirtualMachineAdapter:
+  Scripts:
+  - Name: OSFDefeatCoreAssessment
+    Properties:
+    - MutagenObjectType: ScriptObjectProperty
+      Name: Recovery
+      Object: 000802:OSFDefeatCore.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: CompanionRescue
+      Object: 000804:OSFDefeatCore.esm
+  Versioning:
+  - Break0
+  ExtraBindDataVersion: 0
+  Script:
+    Name: ''
+Name:
+  TargetLanguage: English
+  Value: OSF Defeat companion rescue
+Data:
+  Flags: []
+  Priority: 55
+  Unused: '0x000000'
+UnusedConditions: []
+NextAliasID: 0
+Aliases: []

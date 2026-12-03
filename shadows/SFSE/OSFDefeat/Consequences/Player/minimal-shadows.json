@@ -2,7 +2,7 @@
   "version": 1,
   "id": "osfdefeat.shadows.aftermath",
   "displayName": "Shadows: Wake and Hunt",
-  "priority": 30,
+  "priority": 11,
   "weight": 1,
   "autoRecoveryDelaySeconds": 8.0,
   "quest": "OSFDefeatShadowsAftermathQuest",

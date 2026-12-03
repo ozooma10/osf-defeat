@@ -10,6 +10,8 @@ namespace OSFDefeat::PlayerDefeat
     void Install();
     void BeginPlayerDefeat(RE::Actor* a_aggressor = nullptr, DefeatCause a_cause = DefeatCause::kScripted);
     void ResetTransientState();
+    // Adjust a nonlethal recovery through the verified Health damage implementation.
+    bool ApplyRecoveryHealthDelta(RE::ActorValueOwner& a_owner, const RE::ActorValueInfo& a_health, float a_delta);
 
     // Struggle primitive: a per-actor no-defeat grace window. While active, would-be-lethal hits
     // on the actor pass through the clamp untouched — vanilla lethality returns; they can win the

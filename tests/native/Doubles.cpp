@@ -55,9 +55,10 @@ namespace OSFDefeat::Presentation {
     void ResetRuntimeState() { ++Test::resetCalls; }
 }
 namespace OSFDefeat::QuestHandoff {
+    bool QuestExists(std::string_view token) { return RE::TESForm::editors.contains(std::string(token)); }
     bool TryStartQuestToken(std::string_view token) {
         Test::questContextAtStart = DefeatContext::GetLastPlayerConsequenceId();
-        Test::startedQuest = token; return true;
+        Test::startedQuest = token; return !Test::unstartableQuests.contains(std::string(token));
     }
 }
 namespace Test {
@@ -67,7 +68,7 @@ namespace Test {
         (void)RuntimeMutation::AdvanceEpoch();
         Defeat::ResetRuntimeState(); Capture::Clear(); Engine::ResetRuntimeState();
         Events::Clear(); DefeatContext::ClearPlayerContext(); Consequence::ResetRuntimeState(); Eligibility::SetEnabled(true);
-        PlayerDefeat::ResetTransientState(); startedQuest.clear(); questContextAtStart.clear();
+        PlayerDefeat::ResetTransientState(); unstartableQuests.clear(); startedQuest.clear(); questContextAtStart.clear();
         RE::TESForm::forms.clear(); RE::TESForm::editors.clear(); RE::PlayerCharacter::instance = nullptr;
         calendar = {}; RE::Calendar::instance = &calendar;
         vm = {}; gameVM.vm = &vm; RE::GameVM::instance = &gameVM;

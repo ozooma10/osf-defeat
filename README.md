@@ -2,7 +2,7 @@
 
 OSF Defeat is a native **defeat framework** for Starfield, inspired by Skyrim's Acheron model and built on [CommonLibSF](https://github.com/Starfield-Reverse-Engineering/CommonLibSF).
 
-When an actor would take a lethal Health hit, OSF Defeat clamps the damage before the engine commits death, puts the actor into a framework-owned defeated/down state, applies a recovery timer, persists the state through OSF Animation's `.osf` sidecar, and recovers the actor when the deadline is reached. The player path is the stable core; NPC defeat is supported through the Papyrus verbs and an opt-in auto-defeat for hostile NPCs.
+When a lethal Health hit would kill the player, OSF Defeat keeps them down while their companion and the fight around them determine what happens next. The framework includes `OSFDefeatCore.esm`, three stock consequences and recovery. An encounter pack can take over when its conditions match. NPC defeat is available through the Papyrus API and opt-in automatic defeat for hostile NPCs.
 
 ## Features
 
@@ -31,15 +31,26 @@ When an actor would take a lethal Health hit, OSF Defeat clamps the damage befor
 - Central `Overrides.json`: users tune any installed consequence (enabled/weight/priority) by stable ID
   in one file, without editing pack files.
 - `ReloadJSON` Papyrus helper to hot-reload settings/consequence/override JSON without a restart.
-- **Basic Consequences pack** ([pack/](pack/README.md)): the in-box SFW default — "Robbed and
-  Left" (credits to the aggressor, recoverable by hunting them down), shipped as a companion
-  `OSFDefeatBasic.esm` and the reference consumer of the handoff API.
+- The optional [Basic Consequences pack](pack/README.md) adds six outcomes in a separate ESM. The core works with its documented runtime dependencies and supplies its own outcomes.
+
+## A defeat with the core installed
+
+1. The lethal hit leaves you down. The framework remembers who hit you, your cell and the eligible encounter before it pacifies combat. A nearby active companion gets a short chance to reach you once the fighting clears. A successful rescue gets you back up at 40% Health.
+2. If a verified hostile attacker controls the site, the reserved encounter gets its turn. With only core content, security with a valid bounty can send you to vanilla jail. A human attacker can take 10% of your credits, capped at 2,500, directly into their inventory. Other encounters end in a wounded retreat. If the fight remains contested or the attacker cannot act, the core skips captor outcomes.
+3. Wounded recovery restores 25% Health with a 30-second truce. The core looks for a safer nearby position and can try a verified nearby home-ship hatch after a repeat down. If it cannot verify a destination, you wake where you fell. Attacking can break the truce.
+
+The core's gameplay options let you turn companion rescue or wounded retreat off. Turning wounded retreat off gives an ordinary full-Health wake for stock rescue and retreat.
+
+**Adding an encounter.** A pack can reserve a site-specific opportunity through its normal conditions and priority. After the companion check, its quest gets eight seconds to inspect the actual site and accept. A missing quest, refusal, timeout or load during preparation gives you the wounded recovery in place. The framework selects once per defeat and spends a rule's cooldown only when it commits. The [Papyrus API guide](docs/papyrus-api.md#author-a-quest-that-can-decline) includes a working quest pattern.
+
+With the shipped priorities, verified airlock admission (15) outranks the broad Shadows aftermath (11), core robbery (1) and wounded retreat (0). Core security custody (21) takes priority at an eligible security defeat. If its quest finds no live bounty, it declines to wounded recovery. Players can change these priorities in `Overrides.json`.
 
 ## Current Architecture
 
 | Layer | Purpose |
 |---|---|
 | `Core/PlayerDefeat` | ModActorValue clamp (player + opt-in NPC), attribution, and player consequence orchestration. |
+| `Core/PlayerAftermath` | Companion assessment, quest offers, committed ownership, and protected recovery after a failed handoff. |
 | `Core/Recovery` | Automatic recovery timers, recovery holds, defeat leases, and a direct post-Main-update watchdog tick every 500 ms. |
 | `Core/Decision` | Robot/turret classification + hostility, for NPC routing and the auto-defeat gate. |
 | `Core/Reattach` | `Actor::Set3D` hook that re-asserts down-state on 3D reload. |
@@ -112,8 +123,9 @@ releases death prevention and lets the engine commit the death the clamp stopped
 hazard deaths and any ending the victim is not meant to survive.
 
 Selection filters first (disabled, off-domain, cooldown, once-per-location, conditions), then the
-highest `priority` tier wins with weighted random among ties. A resolving `quest` token gets
-`Quest.Start` dispatched before the consequence event fires. `"domain": "ship"` is schema-reserved
+highest `priority` tier wins with weighted random among ties. A legacy rule dispatches its
+resolvable quest and broadcasts the started event. A rule with `"requiresAcceptance": true`
+broadcasts that event after the quest accepts. `"domain": "ship"` is schema-reserved
 for the ship-defeat milestone. `Overrides.json` (root of `SFSE/OSFDefeat/`) lets users override
 `enabled`/`weight`/`priority` per consequence ID in one place.
 
@@ -125,9 +137,10 @@ non-empty authored gates are warned and parked; they never call the known-unmapp
 
 The declarations live in `dist/Scripts/Source/OSFDefeat.psc`, with compiled output in `dist/Scripts/OSFDefeat.pex`.
 
-Mutating `Bool` natives return request acceptance, not the operation's result. Work uses the native
-engine queue and may execute inline on its drain owner. Confirm the eventual state with the
-corresponding query/callback before a dependent action.
+Actor mutations use the native engine queue. A true return confirms dispatch, so check the
+corresponding state or callback before a dependent action. `ResolvePlayerAssessment`,
+`AcceptPlayerConsequence` and `DeclinePlayerConsequence` decide ownership synchronously.
+A true result authorizes that decision immediately.
 
 ```papyrus
 Bool Function DefeatActor(Actor akVictim, Actor akAggressor = None) global native
@@ -178,6 +191,10 @@ Registered receivers should implement `OnPlayerDefeated()`, `OnPlayerConsequence
 pwsh -NoProfile -File tools/test-smoke.ps1          # Native tests, payload checks, production build
 pwsh -NoProfile -File tools/test-smoke.ps1 -RunGame -Interactive # Also run a fresh local game smoke session
 pwsh -NoProfile -File tools/test-smoke.ps1 -Plan    # Coverage and stage inventory
+pwsh -NoProfile -File tools/test-airlock-handoff.ps1  # Native integration with the Surrender rule
+pwsh -NoProfile -File tools/test-core-game.ps1 -Case CoreOnly     # Isolated Starfield session
+pwsh -NoProfile -File tools/test-core-game.ps1 -Case Accepted
+pwsh -NoProfile -File tools/test-core-game.ps1 -Case CannotStart
 ```
 
 See [the testing guide](tests/README.md) for the nine native suites, isolated game setup,
@@ -194,7 +211,7 @@ xmake f -p windows -a x64 -m debug -y
 xmake build
 ```
 
-Set `XSE_SF_MODS_PATH` to your mod-manager `mods` folder, or `XSE_SF_GAME_PATH` to the game install, to auto-deploy the DLL/PDB, Papyrus files, and `SFSE/OSFDefeat` JSON. Set `OSF_DEFEAT_SKIP_DEPLOY=1` for a compile-only verification build.
+Set `XSE_SF_MODS_PATH` to your mod-manager `mods` folder, or `XSE_SF_GAME_PATH` to the game install, to auto-deploy the DLL/PDB, `OSFDefeatCore.esm`, Papyrus files, and `SFSE/OSFDefeat` JSON. Set `OSF_DEFEAT_SKIP_DEPLOY=1` for a compile-only verification build.
 
 To compile Papyrus manually:
 

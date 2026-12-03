@@ -4,6 +4,30 @@ The test bench follows the sibling Settings/UI/Animation pattern: native product
 tests, payload checks, a production build, and opt-in game sessions with a cold restart and retained
 JSON results, logs and screenshots. Offline success and game acceptance are separate.
 
+### Core recovery and encounter handoff
+
+Run `tools/test-airlock-handoff.ps1` for the six selector and ownership cases. It loads the shipped JSON from Defeat and the sibling OSF Surrender checkout. Surrender's `tests/airlock/test_handoff.py` exercises its compiled quest scripts, including delivery and interrupted equipment return.
+
+For the in-game check, run `tools/test-core-game.ps1 -Case CoreOnly`, then repeat with `Accepted` and `CannotStart`. Each run uses a private MO2 profile, the harness's pinned save, a real Spacer and the Luna relay airlock. The core-only run measures the credit transfer and wounded Health. The accepted run checks the sealed chamber, equipped loaner and original suit in the case. The failed-start run locks the hatch after the lethal hit and checks for an explicit decline, protected recovery, unchanged inventory and zero fees. Results and logs go to `build/game-aftermath`.
+
+The live fixture uses a test-only native to attribute the lethal hit. For `Accepted`, the runner also inserts a 15-second pause immediately before the choice menu in its private copy of the airlock script. This gives the probe time to read the actual equipment, case and chamber after the pack takes control. The receipt records the source hashes and the shipped PEX hash.
+
+The remaining core checks use only Defeat's encounter plugin. Run `tools/test-core-game.ps1 -Case` with one of these cases.
+
+| Case | What the game must do |
+|---|---|
+| `Companion` | Sarah receives credit for finishing the attacker, closes the distance herself and helps the player up at 40% Health with a truce and their credits. |
+| `CompanionContested` | Sarah is still fighting a living opponent. The player gets wounded withdrawal at 25% Health and keeps their credits. |
+| `Custody` | A UC guard with a live bounty sends the player to New Atlantis's actual prison marker. Vanilla clears the bounty. The player's credits and ordinary inventory stay with them. |
+| `CustodyNoBounty` | The same guard declines custody. The player wakes wounded at the spaceport. |
+| `RepeatShip` | Two credited lethal hits at the same site bookend a complete truce. Only the second wake can put the player inside the landed Frontier. |
+| `RepeatRefuge` | The player returns to the fight after spending time on safer nearby ground. The second wake takes them back to that sampled position. |
+| `RepeatLocal` | With no suitable destination, the second wake leaves the player in place with wounded Health and a new truce. |
+
+Each run uses the pinned disposable save. The runner verifies the running process excludes the directly installed Constellation multiplayer client, which dismisses companions.
+
+### General test suite
+
 Run from the repository using PowerShell 7.2+, XMake and MSVC:
 
 ```powershell
@@ -211,8 +235,9 @@ sidecar fixture, checksums, duplicate clients/records, stale process identity an
 The fixture is a quiet disposable cell. Cold restart of an early blackout is covered;
 other cold-start states, post-theft blackout saves, failed/cancelled loads,
 nonpersistent NPC streaming, cross-cell transfers, opt-in hostile NPC lethal combat,
-actual jail/sentence transitions, third-party consumers and physical controllers still need
-dedicated scenarios. Robot/creature selection uses actual keywords on the humanoid clone;
+third-party consumers and physical controllers still need dedicated scenarios. The
+separate core custody case above checks the New Atlantis jail transfer and bounty.
+Robot/creature selection uses actual keywords on the humanoid clone;
 other skeletons and subjective pose/camera quality remain outside automated certification.
 The coverage manifest records those boundaries in every report. See `TESTPLAN.md` for
 the broader manual checklist; historical passes do not certify current revisions.

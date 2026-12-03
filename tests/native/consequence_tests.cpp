@@ -21,6 +21,33 @@ TEST(schema_normalization_and_removed_keys_are_typos) {
     CHECK(c.autoRecoveryDelaySeconds == 1 && c.leaseTimeoutSeconds == 20 && !c.startQuest && c.quest == "Q");
     CHECK(Logged("unknown field 'holdRecovery'")); CHECK(Logged("unknown field 'recoverySeconds'"));
 }
+TEST(offer_rules_require_a_held_quest_that_can_be_started)
+{
+    auto rule = Choice("fixture.offer");
+    rule["recoveryMode"] = "held";
+    rule["requiresAcceptance"] = true;
+    Put("offer", rule);
+    Load();
+    CHECK(Select().builtInFallback);
+
+    rule["quest"] = "FixtureQuest";
+    rule["startQuest"] = false;
+    Put("offer", rule);
+    Reload();
+    CHECK(Select().builtInFallback);
+
+    rule["startQuest"] = true;
+    rule["recoveryMode"] = "automatic";
+    Put("offer", rule);
+    Reload();
+    CHECK(Select().builtInFallback);
+
+    rule["recoveryMode"] = "held";
+    Put("offer", rule);
+    Reload();
+    CHECK(Select().requiresAcceptance);
+}
+
 TEST(malformed_and_duplicate_files_do_not_replace_first_valid_choice) {
     Put("a", Choice("same",4)); Put("z", Choice("same",99));
     Raw("Consequences/Player/b.json", "{bad"); Put("c",{{"version",99},{"id","future"},{"priority",100}});

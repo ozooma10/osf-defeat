@@ -14,6 +14,7 @@
 #include "Core/DefeatContext.h"
 #include "Core/Events.h"
 #include "Core/PlayerDefeat.h"
+#include "Core/PlayerAftermath.h"
 #include "Core/Recovery.h"
 #include "Core/Truce.h"
 #include "Core/RuntimeMutation.h"
@@ -454,6 +455,46 @@ namespace OSFDefeat::Papyrus
             return Events::UnregisterActorRecovered(a_token);
         }
 
+        std::string GetPlayerAssessmentToken(std::monostate)
+        {
+            return PlayerAftermath::GetAssessmentToken();
+        }
+
+        bool ResolvePlayerAssessment(std::monostate, RE::BSFixedString asToken, bool abAllowEncounters)
+        {
+            return PlayerAftermath::ResolveAssessment(asToken.c_str(), abAllowEncounters);
+        }
+
+        std::string GetPlayerConsequenceOffer(std::monostate, RE::BSFixedString asConsequenceID)
+        {
+            return PlayerAftermath::GetOffer(asConsequenceID.c_str());
+        }
+
+        bool AcceptPlayerConsequence(std::monostate, RE::BSFixedString asConsequenceID, RE::BSFixedString asOfferToken)
+        {
+            return PlayerAftermath::Accept(asConsequenceID.c_str(), asOfferToken.c_str());
+        }
+
+        bool DeclinePlayerConsequence(std::monostate, RE::BSFixedString asConsequenceID, RE::BSFixedString asOfferToken)
+        {
+            return PlayerAftermath::Decline(asConsequenceID.c_str(), asOfferToken.c_str());
+        }
+
+        bool IsPlayerConsequenceOwner(std::monostate, RE::BSFixedString asToken)
+        {
+            return PlayerAftermath::IsOwner(asToken.c_str());
+        }
+
+        bool CanActInAftermath(std::monostate, RE::Actor* a_actor)
+        {
+            return a_actor && Engine::CanActInAftermath(*a_actor);
+        }
+
+        bool WasLastPlayerAggressorHostile(std::monostate)
+        {
+            return DefeatContext::WasLastPlayerAggressorHostile();
+        }
+
         RE::Actor* GetLastPlayerAggressor(std::monostate)
         {
             return DefeatContext::GetLastPlayerAggressor();
@@ -538,6 +579,14 @@ namespace OSFDefeat::Papyrus
         vm->BindNativeMethod(kClass, "UnregisterForActorDefeated", &UnregisterForActorDefeated, std::nullopt, false);
         vm->BindNativeMethod(kClass, "RegisterForActorRecovered", &RegisterForActorRecovered, std::nullopt, false);
         vm->BindNativeMethod(kClass, "UnregisterForActorRecovered", &UnregisterForActorRecovered, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "GetPlayerAssessmentToken", &GetPlayerAssessmentToken, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "ResolvePlayerAssessment", &ResolvePlayerAssessment, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "GetPlayerConsequenceOffer", &GetPlayerConsequenceOffer, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "AcceptPlayerConsequence", &AcceptPlayerConsequence, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "DeclinePlayerConsequence", &DeclinePlayerConsequence, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "IsPlayerConsequenceOwner", &IsPlayerConsequenceOwner, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "CanActInAftermath", &CanActInAftermath, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "WasLastPlayerAggressorHostile", &WasLastPlayerAggressorHostile, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerAggressor", &GetLastPlayerAggressor, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceId", &GetLastPlayerConsequenceId, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceDisplayName", &GetLastPlayerConsequenceDisplayName, std::nullopt, false);

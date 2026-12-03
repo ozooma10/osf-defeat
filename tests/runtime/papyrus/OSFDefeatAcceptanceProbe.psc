@@ -5,4 +5,5 @@ Bool Function VerifyDeathState(Actor subject, Bool papyrusDead, Bool expectedDea
 Bool Function VerifyWeapon(Actor owner, Form weapon, String checkpoint) global native
 Bool Function VerifyDroppedWeapon(ObjectReference reference, Form weapon) global native
 Bool Function HoldBlackout(Int checkpoint) global native
+; 0: Health damage, 1: heal, 2: non-Health damage, 3: a single lethal Health hit.
 Bool Function ApplyScriptedDamage(Actor target, Actor source, Int kind) global native

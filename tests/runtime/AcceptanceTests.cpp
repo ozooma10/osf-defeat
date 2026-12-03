@@ -373,12 +373,17 @@ namespace {
         return passed;
     }
     bool ApplyScriptedDamage(VM&,std::uint32_t,std::monostate,RE::Actor* target,RE::Actor* source,int kind) {
-        if(!target || !source || kind<0 || kind>2) return false;
+        if(!target || !source || kind<0 || kind>3) return false;
         auto* gauge=kind==2 ? RE::TESForm::LookupByID<RE::ActorValueInfo>(0x2E3) : Engine::HealthAV();
         if(!gauge) return false;
         using Fn=void(*)(RE::ActorValueOwner*,RE::ACTOR_VALUE_MODIFIER,const RE::ActorValueInfo&,float,RE::TESObjectREFR*);
         REL::Relocation<Fn> fn{REL::ID{101587}};
-        fn(&Engine::AVOwnerOf(*target),RE::ACTOR_VALUE_MODIFIER::kDamage,*gauge,kind==1?5.0f:-5.0f,source);
+        auto& owner = Engine::AVOwnerOf(*target);
+        float delta = kind == 1 ? 5.0f : -5.0f;
+        if (kind == 3) {
+            delta = -owner.GetActorValue(*gauge) - 5.0f;
+        }
+        fn(&owner,RE::ACTOR_VALUE_MODIFIER::kDamage,*gauge,delta,source);
         return true;
     }
 }

@@ -60,7 +60,8 @@ and controls without another theft/time skip. This requires OSF Animation
 remaining gates; the [world probe](../tests/world-shadows/README.md) is ready for
 existing-enemy saves at an authored combat site and a generated enemy structure.
 
-The plugin has no startup quest or world edits. Its priority-30 consequence starts
+The plugin has no startup quest or world edits. Its priority-11 consequence yields to
+Surrender's admitted surface encounters (15) and stock security custody. It starts
 the repeatable aftermath quest, which starts the persistent hunt manager as needed.
 The hunt retains a saved cleanup reference even if its alias disappears. External
 shutdown removes owned abilities, unregisters events, stops its timer and resets

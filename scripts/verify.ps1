@@ -29,36 +29,28 @@ foreach ($File in $JsonFiles) {
         if (-not $Root.TryGetProperty("version", [ref]$Version)) {
             throw "JSON is missing version: $($File.FullName)"
         }
-        if ($Version.GetInt32() -notin @(1, 2, 3)) {
+        if ($Version.GetInt32() -ne 1) {
             throw "Unsupported JSON version in $($File.FullName)"
         }
 
         if ($File.DirectoryName -like "*Consequences*Player*") {
             $IdentityProperty = [System.Text.Json.JsonElement]::new()
-            $IdentityKey = if ($Version.GetInt32() -ge 3) { "id" } else { "name" }
-            if (-not $Root.TryGetProperty($IdentityKey, [ref]$IdentityProperty)) {
-                throw "Consequence is missing $IdentityKey`: $($File.FullName)"
+            if (-not $Root.TryGetProperty("id", [ref]$IdentityProperty)) {
+                throw "Consequence is missing its stable id: $($File.FullName)"
             }
             $Identity = $IdentityProperty.GetString()
             if ([string]::IsNullOrWhiteSpace($Identity)) {
-                throw "Consequence has an empty $IdentityKey`: $($File.FullName)"
+                throw "Consequence has an empty id: $($File.FullName)"
             }
             if ($ConsequenceIds.ContainsKey($Identity)) {
                 throw "Duplicate bundled consequence ID '$Identity': $($ConsequenceIds[$Identity]) and $($File.FullName)"
             }
             $ConsequenceIds[$Identity] = $File.FullName
 
-            if ($Version.GetInt32() -ge 3) {
-                $DisplayNameProperty = [System.Text.Json.JsonElement]::new()
-                if (-not $Root.TryGetProperty("displayName", [ref]$DisplayNameProperty) -or
-                    [string]::IsNullOrWhiteSpace($DisplayNameProperty.GetString())) {
-                    throw "Consequence is missing displayName: $($File.FullName)"
-                }
-                foreach ($LegacyKey in @("name", "recoverySeconds", "holdRecovery", "maxHoldSeconds")) {
-                    $LegacyProperty = [System.Text.Json.JsonElement]::new()
-                    if ($Root.TryGetProperty($LegacyKey, [ref]$LegacyProperty)) {
-                        throw "Schema v3 consequence uses legacy key $LegacyKey`: $($File.FullName)"
-                    }
+            foreach ($LegacyKey in @("name", "recoverySeconds", "holdRecovery", "maxHoldSeconds")) {
+                $LegacyProperty = [System.Text.Json.JsonElement]::new()
+                if ($Root.TryGetProperty($LegacyKey, [ref]$LegacyProperty)) {
+                    throw "Consequence uses retired key $LegacyKey`: $($File.FullName)"
                 }
             }
 
@@ -87,13 +79,17 @@ if (Test-Path -LiteralPath $LegacySettingsRoot) {
     }
 }
 
-$SourceRoot = Join-Path $Repo "pack\Scripts\Source"
-$BinaryRoot = Join-Path $Repo "pack\Scripts"
-foreach ($Source in Get-ChildItem -LiteralPath $SourceRoot -Filter "*.psc" -File) {
-    $Binary = Join-Path $BinaryRoot ($Source.BaseName + ".pex")
-    if (-not (Test-Path -LiteralPath $Binary)) {
-        throw "Missing compiled Papyrus payload for $($Source.Name)"
+foreach ($Payload in @("dist", "pack")) {
+    $BinaryRoot = Join-Path $Repo "$Payload/Scripts"
+    foreach ($Source in Get-ChildItem -LiteralPath (Join-Path $BinaryRoot "Source") -Filter "*.psc" -File) {
+        $Binary = Join-Path $BinaryRoot ($Source.BaseName + ".pex")
+        if (-not (Test-Path -LiteralPath $Binary -PathType Leaf)) {
+            throw "Missing compiled Papyrus payload for $($Source.Name)"
+        }
     }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $Repo "dist/OSFDefeatCore.esm") -PathType Leaf)) {
+    throw "Missing bundled core gameplay plugin. Run core/Build.ps1."
 }
 
 $Xmake = [System.IO.File]::ReadAllText((Join-Path $Repo "xmake.lua"))
@@ -105,19 +101,13 @@ $PapyrusSource = [System.IO.File]::ReadAllText((Join-Path $Repo "dist\Scripts\So
 foreach ($CanonicalNative in @(
     "RecoverActor", "ScheduleAutomaticRecovery", "HoldRecovery", "GetAutomaticRecoverySecondsRemaining",
     "SuspendActorAI", "ResumeActorAI", "AcquireDefeatLease", "ReleaseDefeatLease",
-    "GetDefeatLeaseHolder", "GetLastPlayerConsequenceId", "GetLastPlayerRecentHostileAttackers"
+    "GetDefeatLeaseHolder", "GetLastPlayerConsequenceId", "GetLastPlayerRecentHostileAttackers",
+    "GetPlayerAssessmentToken", "ResolvePlayerAssessment", "GetPlayerConsequenceOffer",
+    "AcceptPlayerConsequence", "DeclinePlayerConsequence", "IsPlayerConsequenceOwner",
+    "WasLastPlayerAggressorHostile", "CanActInAftermath"
 )) {
     if (-not $PapyrusSource.Contains("Function $CanonicalNative")) {
         throw "Papyrus source is missing canonical native $CanonicalNative"
-    }
-}
-
-foreach ($LegacyNative in @(
-    "RescueActor", "PacifyActor", "ReleaseActor", "IsPacified", "ClaimDefeat", "ReleaseClaim",
-    "GetClaimOwner", "SetRecoveryTimer", "GetRecoverySecondsRemaining", "GetLastPlayerParticipants"
-)) {
-    if (-not $PapyrusSource.Contains("Function $LegacyNative")) {
-        throw "Papyrus source dropped compatibility native $LegacyNative"
     }
 }
 

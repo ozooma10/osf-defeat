@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "osfdefeat.core.robbed",
+  "displayName": "Robbed and Left",
+  "priority": 1,
+  "weight": 1,
+  "domain": "onfoot",
+  "quest": "OSFDefeatCoreAftermathQuest",
+  "recoveryMode": "held",
+  "requiresAcceptance": true,
+  "leaseTimeoutSeconds": 30,
+  "recoveryHealthFraction": 0.25,
+  "conditions": {
+    "cause": "health",
+    "aggressor": {
+      "keywords": [
+        "0x0025E194"
+      ],
+      "match": "all"
+    }
+  },
+  "cooldownSeconds": 300
+}

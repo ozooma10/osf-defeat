@@ -41,6 +41,11 @@ namespace OSFDefeat::QuestHandoff
         }
     }
 
+    bool QuestExists(std::string_view a_token)
+    {
+        return ResolveFormToken<RE::TESQuest>(a_token) != nullptr;
+    }
+
     bool TryStartQuestToken(std::string_view a_token)
     {
         auto* const quest = ResolveFormToken<RE::TESQuest>(a_token);

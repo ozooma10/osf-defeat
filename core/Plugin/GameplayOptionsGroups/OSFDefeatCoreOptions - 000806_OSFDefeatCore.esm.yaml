@@ -1,0 +1,11 @@
+FormKey: 000806:OSFDefeatCore.esm
+EditorID: OSFDefeatCoreOptions
+FormVersion: 582
+Name:
+  TargetLanguage: English
+  Value: OSF Defeat
+Options:
+  MutagenObjectType: GameplayOptionsGroupLeaf
+  GameplayOptions:
+  - 000804:OSFDefeatCore.esm
+  - 000805:OSFDefeatCore.esm

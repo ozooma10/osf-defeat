@@ -1,5 +1,6 @@
 #include "Test.h"
 #include "Core/Decision.h"
+#include "Core/PlayerAftermath.h"
 using namespace Test;
 namespace {
     struct World {
@@ -9,6 +10,144 @@ namespace {
         void Drain() { RE::BSService::TaskQueue::GetSingleton()->Drain(); }
     };
 }
+namespace
+{
+    constexpr auto assessmentQuest = "OSFDefeatCoreAssessmentQuest";
+    void InstallOffer(RE::TESForm& assessment)
+    {
+        Add(assessment, assessmentQuest);
+        Write("Consequences/Player/offered.json", {{"version",1},{"id","fixture.offered"},
+            {"quest","OfferedQuest"},{"recoveryMode","held"},{"requiresAcceptance",true},
+            {"recoveryHealthFraction",0.4},{"oncePerLocation",true}});
+        Consequence::Load();
+    }
+}
+
+TEST(assessment_owns_the_down_state_before_any_pack_and_can_resolve_companion_victory)
+{
+    World w;
+    RE::TESForm assessment;
+    InstallOffer(assessment);
+    Hit(w.player,-100,&w.enemy);
+    w.Drain();
+    const auto token = PlayerAftermath::GetAssessmentToken();
+    CHECK(!token.empty() && startedQuest == assessmentQuest);
+    CHECK(DefeatContext::WasLastPlayerAggressorHostile());
+    CHECK(PlayerAftermath::GetOffer("fixture.offered").empty());
+    CHECK(!PlayerAftermath::ResolveAssessment("expired",false));
+    CHECK(PlayerAftermath::ResolveAssessment(token,false));
+    CHECK(Recovery::GetLeaseHolder(&w.player) == "core:aftermath");
+    CHECK(PlayerAftermath::IsOwner(token));
+    CHECK(!PlayerAftermath::ResolveAssessment(token,true));
+    Recovery::Tick();
+    CHECK(startedQuest == assessmentQuest);
+    CHECK(Defeat::RecoverActor(&w.player,true,30));
+    CHECK(PlayerAftermath::IsOwner(token));
+    CHECK(Defeat::DefeatActor(&w.player,&w.enemy));
+    CHECK(!PlayerAftermath::IsOwner(token));
+}
+
+TEST(unanswered_offer_expires_into_wounded_truce_and_late_response_cannot_commit)
+{
+    World w;
+    RE::TESForm assessment;
+    InstallOffer(assessment);
+    Hit(w.player,-100,&w.enemy);
+    w.Drain();
+    CHECK(PlayerAftermath::ResolveAssessment(PlayerAftermath::GetAssessmentToken(),true));
+    CHECK(PlayerAftermath::GetOffer("fixture.offered").empty());
+    Recovery::Tick();
+    const auto token = PlayerAftermath::GetOffer("fixture.offered");
+    CHECK(!token.empty() && startedQuest == "OfferedQuest");
+    CHECK(Recovery::GetLeaseHolder(&w.player) == "core:offer");
+    CHECK(!PlayerAftermath::Accept("wrong",token));
+    calendar.day += 1;
+    Recovery::Tick();
+    CHECK(!Defeat::IsDefeated(&w.player) && Truce::IsActive(w.player.id));
+    CHECK(Near(restoredHealthFraction,0.25f));
+    CHECK(!PlayerAftermath::Accept("fixture.offered",token));
+    CHECK(!PlayerAftermath::Decline("fixture.offered",token));
+    CHECK(!PlayerAftermath::IsOwner(token));
+}
+
+TEST(accepted_offer_is_exclusive_and_watchdog_revokes_authority)
+{
+    World w;
+    RE::TESForm assessment, cell;
+    cell.id=42; w.player.parentCell=&cell;
+    InstallOffer(assessment);
+    Hit(w.player,-100,&w.enemy); w.Drain();
+    CHECK(PlayerAftermath::ResolveAssessment(PlayerAftermath::GetAssessmentToken(),true));
+    Recovery::Tick();
+    const auto token=PlayerAftermath::GetOffer("fixture.offered");
+    CHECK(PlayerAftermath::Accept("fixture.offered",token));
+    CHECK(PlayerAftermath::IsOwner(token));
+    CHECK(!PlayerAftermath::Accept("fixture.offered",token));
+    CHECK(!PlayerAftermath::Decline("fixture.offered",token));
+    CHECK(Recovery::GetLeaseHolder(&w.player)=="consequence:fixture.offered");
+    CHECK(Near(DefeatRegistry::Get(w.player.id)->recoveryHealthFraction,0.4f));
+    CHECK(Consequence::SelectPlayerConsequence(&w.player,&w.enemy,DefeatCause::kHealth).id!="fixture.offered");
+    calendar.day+=1;
+    Recovery::Tick();
+    CHECK(!PlayerAftermath::IsOwner(token));
+    CHECK(!Defeat::IsDefeated(&w.player));
+}
+
+TEST(no_authored_rule_after_assessment_gives_plain_wounded_recovery)
+{
+    World w;
+    RE::TESForm assessment;
+    Add(assessment, assessmentQuest);
+    Hit(w.player,-100,&w.enemy);
+    w.Drain();
+    CHECK(PlayerAftermath::ResolveAssessment(PlayerAftermath::GetAssessmentToken(),true));
+    Recovery::Tick();
+    CHECK(!Defeat::IsDefeated(&w.player) && Truce::IsActive(w.player.id));
+    CHECK(Near(restoredHealthFraction,0.25f));
+}
+
+TEST(releasing_the_offer_lease_invalidates_its_quest_token)
+{
+    World w;
+    RE::TESForm assessment;
+    InstallOffer(assessment);
+    Hit(w.player,-100,&w.enemy);
+    w.Drain();
+    CHECK(PlayerAftermath::ResolveAssessment(PlayerAftermath::GetAssessmentToken(),true));
+    Recovery::Tick();
+    const auto token = PlayerAftermath::GetOffer("fixture.offered");
+    CHECK(!token.empty());
+    CHECK(Recovery::ReleaseLease(&w.player,"core:offer"));
+    CHECK(!PlayerAftermath::Accept("fixture.offered",token));
+    Recovery::Tick();
+    CHECK(Recovery::SecondsRemaining(&w.player)>0);
+    CHECK(!PlayerAftermath::Decline("fixture.offered",token));
+}
+
+TEST(missing_stock_quest_fails_closed_for_an_opt_in_offer)
+{
+    World w;
+    RE::TESForm assessment;
+    InstallOffer(assessment);
+    RE::TESForm::editors.erase(assessmentQuest);
+    Hit(w.player,-100,&w.enemy); w.Drain(); Recovery::Tick();
+    CHECK(startedQuest.empty());
+    CHECK(!Defeat::IsDefeated(&w.player) && Truce::IsActive(w.player.id));
+}
+
+TEST(wounded_recovery_uses_current_pool_without_a_second_defeat_or_attack_event)
+{
+    World w;
+    Hit(w.player,0);  // install the same credited-health entry used by the detour
+    CHECK(Truce::Begin(w.player,30));
+    auto& owner = Engine::AVOwnerOf(w.player);
+    const auto& health = *Engine::HealthAV();
+    CHECK(PlayerDefeat::ApplyRecoveryHealthDelta(owner,health,-75));
+    CHECK(Near(owner.GetActorValue(health),25) && Near(owner.GetPermanentActorValue(health),100));
+    CHECK(RE::BSService::TaskQueue::GetSingleton()->pending.empty());
+    CHECK(!Defeat::IsDefeated(&w.player) && Truce::IsActive(w.player.id));
+}
+
 TEST(lethal_health_clamps_and_queues_once_until_committed) {
     World w; w.player.health=20; Hit(w.player,-100,&w.enemy); CHECK(w.player.health==5);
     CHECK(!Defeat::IsDefeated(&w.player)); Hit(w.player,-100,&w.enemy); CHECK(w.player.health==5);

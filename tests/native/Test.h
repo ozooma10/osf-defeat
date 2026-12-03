@@ -63,6 +63,7 @@ namespace Test {
     inline FormID primaryWeaponID{};
     inline std::function<void()> onShow;
     inline std::string startedQuest, questContextAtStart;
+    inline std::set<std::string> unstartableQuests;
     inline std::function<void()> onOriginalDamage;
     void Hit(RE::Actor& actor, float delta, RE::TESObjectREFR* aggressor = nullptr,
         RE::ACTOR_VALUE_MODIFIER modifier = RE::ACTOR_VALUE_MODIFIER::kDamage, const RE::ActorValueInfo* gauge = nullptr);
