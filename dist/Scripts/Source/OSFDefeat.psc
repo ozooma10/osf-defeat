@@ -56,9 +56,12 @@ Float Function GetRecoveryHealthFraction(Actor akActor) global native
 ; time scale. Persists as a game-time deadline. Returns queue acceptance; poll
 ; !IsDefeated and IsRecoveryTruceActive before fading in. If pacification cannot
 ; be applied, recovery stays held for the watchdog. Outgoing health damage ends
-; the truce; content must also call EndRecoveryTruce on fire/attack events for misses.
+; the truce; content can report missed attacks through ReportTruceAttack.
 Bool Function RecoverActorWithTruce(Actor akActor, Float afSeconds = 30.0) global native
 Bool Function IsRecoveryTruceActive(Actor akActor) global native
+Bool Function RecoverPlayerForWithdrawal() global native
+Bool Function IsFatalWithdrawalTruce() global native
+Function ReportTruceAttack(Actor akActor) global native
 Bool Function EndRecoveryTruce(Actor akActor) global native
 
 ; Conservative reservation checks for content that changes an existing actor.

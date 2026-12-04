@@ -96,6 +96,8 @@ namespace RE {
         std::set<Actor*> hostile;
         bool IsDead() const { return cachedDead; }
         bool IsDead(bool) const override { return dead; }
+        bool inCombat = false;
+        bool IsInCombat() const { return inCombat; }
         bool IsPlayerRef() const { return id == 0x14; }
         void* GetCurrentScene() const { return inScene ? reinterpret_cast<void*>(1) : nullptr; }
         bool HasKeyword(BGSKeyword* keyword) const { return keywords.contains(keyword); }

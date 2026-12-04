@@ -1,0 +1,33 @@
+FormKey: 000807:OSFDefeatCore.esm
+EditorID: OSFDefeatCoreFatalReengagement
+FormVersion: 582
+Name:
+  TargetLanguage: English
+  Value: Fatal re-engagement
+Description:
+  TargetLanguage: English
+  Value: Attack during a wounded retreat and a second lethal hit in that fight can kill you.
+    Turn this off to allow another defeat and recovery.
+Data:
+  MutagenObjectType: FloatGameplayOptionData
+  Value1: 1
+  Value2: 1
+  Max: 1
+  Step: 1
+Rewards:
+- Description:
+    TargetLanguage: English
+    Value: ''
+  SettingValue: 0
+  Name:
+    TargetLanguage: English
+    Value: 'Off'
+  RewardValue: 0
+- Description:
+    TargetLanguage: English
+    Value: ''
+  SettingValue: 1
+  Name:
+    TargetLanguage: English
+    Value: 'On'
+  RewardValue: 0

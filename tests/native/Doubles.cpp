@@ -3,6 +3,7 @@
 #include "Core/Presentation.h"
 
 namespace OSFDefeat::Engine {
+    bool FatalReengagementEnabled() { return Test::fatalReengagement; }
     FormID PrimaryWeaponFormID(RE::Actor&) { return Test::primaryWeaponID; }
     RE::ActorValueInfo* HealthAV() { static RE::ActorValueInfo health; return &health; }
     RE::ActorValueOwner& AVOwnerOf(RE::Actor& actor) { return actor; }
@@ -73,6 +74,7 @@ namespace Test {
         calendar = {}; RE::Calendar::instance = &calendar;
         vm = {}; gameVM.vm = &vm; RE::GameVM::instance = &gameVM;
         primaryWeaponID=0; onShow={};
+        fatalReengagement = true;
         factionAvailable = factionApplyWorks = true; preexistingFactions.clear(); onRestore = {}; onOriginalDamage = {};
         downCalls = restoreCalls = showCalls = clearCalls = reassertCalls = resetCalls = 0;
         fatalRestoreCalls = lethalDamageCalls = 0; lethalDamageKiller = 0;

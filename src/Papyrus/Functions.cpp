@@ -131,9 +131,28 @@ namespace OSFDefeat::Papyrus
             });
         }
 
+        bool RecoverPlayerForWithdrawal(std::monostate)
+        {
+            return QueueActorOperation(RE::PlayerCharacter::GetSingleton(), [](RE::Actor* player) {
+                Defeat::RecoverActor(player, true, 30.0f, true);
+            });
+        }
+
+        bool IsFatalWithdrawalTruce(std::monostate)
+        {
+            return Truce::IsWithdrawal(0x14);
+        }
+
+        void ReportTruceAttack(std::monostate, RE::Actor* a_actor)
+        {
+            if (a_actor) {
+                Truce::QueueEndForAttack(a_actor->GetFormID(), RuntimeMutation::CurrentEpoch());
+            }
+        }
+
         bool EndRecoveryTruce(std::monostate, RE::Actor* a_actor)
         {
-            return QueueActorOperation(a_actor, [](RE::Actor* actor) { Truce::End(*actor); });
+            return QueueActorOperation(a_actor, [](RE::Actor* actor) { Truce::End(*actor, true); });
         }
 
         bool IsRecoveryTruceActive(std::monostate, RE::Actor* a_actor)
@@ -553,6 +572,9 @@ namespace OSFDefeat::Papyrus
         vm->BindNativeMethod(kClass, "KillDefeatedActor", &KillDefeatedActor, std::nullopt, false);
         vm->BindNativeMethod(kClass, "SetRecoveryHealthFraction", &SetRecoveryHealthFraction, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetRecoveryHealthFraction", &GetRecoveryHealthFraction, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "RecoverPlayerForWithdrawal", &RecoverPlayerForWithdrawal, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "IsFatalWithdrawalTruce", &IsFatalWithdrawalTruce, std::nullopt, false);
+        vm->BindNativeMethod(kClass, "ReportTruceAttack", &ReportTruceAttack, std::nullopt, false);
         vm->BindNativeMethod(kClass, "EndRecoveryTruce", &EndRecoveryTruce, std::nullopt, false);
         vm->BindNativeMethod(kClass, "IsRecoveryTruceActive", &IsRecoveryTruceActive, std::nullopt, false);
         vm->BindNativeMethod(kClass, "GetLastPlayerEquippedWeapon", &GetLastPlayerEquippedWeapon, std::nullopt, false);

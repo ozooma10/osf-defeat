@@ -143,7 +143,7 @@ namespace OSFDefeat::PlayerAftermath
         {
             down.recoveryHealthFraction = 0.25f;
             SetCoreContext("osfdefeat.core.recovery", "Wounded recovery");
-            if (!Defeat::RecoverActor(&player, true, 30.0f)) {
+            if (!Defeat::RecoverActor(&player, true, 30.0f, true)) {
                 // Missing pacification data must not turn an unsuccessful quest start into a permanent hold.
                 REX::WARN("[OSFDefeat] protected recovery unavailable; using emergency recovery");
                 down.recoveryHealthFraction = 1.0f;

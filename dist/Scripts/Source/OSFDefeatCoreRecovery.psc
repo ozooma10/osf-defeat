@@ -55,7 +55,7 @@ Function OnNativeRecovery()
     lastNativeWake = now
     recentCell = player.GetParentCell()
     StartTimer(90.0, repeatTimer)
-    Debug.Notification("You come around hurt. You have a moment to withdraw.")
+    NotifyTruce()
 EndFunction
 
 ; Outgoing damage already ends an OSF recovery truce natively. These also catch a miss.
@@ -76,9 +76,17 @@ Event OnAnimationEvent(ObjectReference source, String eventName)
     EndIf
 EndEvent
 
+Function NotifyTruce()
+    If OSFDefeat.IsFatalWithdrawalTruce()
+        Debug.Notification("You have a moment to withdraw. If you attack and fall again in this fight, you'll die.")
+    Else
+        Debug.Notification("You have a moment to withdraw. Attacking ends the truce.")
+    EndIf
+EndFunction
+
 Function BreakTruce(Actor player)
     If OSFDefeat.IsRecoveryTruceActive(player)
-        OSFDefeat.EndRecoveryTruce(player)
+        OSFDefeat.ReportTruceAttack(player)
     EndIf
 EndFunction
 
@@ -242,12 +250,22 @@ Function Wake(Actor player, String holder, Float health, Bool canMove = True, St
     EndIf
     Cell site = player.GetParentCell()
     Bool repeatLoss = canMove && recentCell && recentCell == site
-    If !Current(player, holder, token) || !OSFDefeat.SetRecoveryHealthFraction(player, health) || !OSFDefeat.RecoverActorWithTruce(player, 30.0)
+    If !Current(player, holder, token) || !OSFDefeat.SetRecoveryHealthFraction(player, health)
+        Return
+    EndIf
+    Bool dispatched
+    If canMove
+        dispatched = OSFDefeat.RecoverPlayerForWithdrawal()
+    Else
+        dispatched = OSFDefeat.RecoverActorWithTruce(player, 30.0)
+    EndIf
+    If !dispatched
         Return
     EndIf
     If !AwaitRecovery(player) || !OSFDefeat.IsRecoveryTruceActive(player) || player.GetParentCell() != site || token != "" && !OSFDefeat.IsPlayerConsequenceOwner(token)
         Return
     EndIf
+    NotifyTruce()
     recentCell = site
     StartTimer(90.0, repeatTimer)
     ; Inspect travel controls, pose and the hatch after surrendering the down-state.
@@ -280,7 +298,6 @@ Function Wake(Actor player, String holder, Float health, Bool canMove = True, St
     If point && !point.IsDisabled() && point.GetParentCell() == site
         player.MoveTo(point)
     EndIf
-    Debug.Notification("You have a moment to withdraw. Attacking ends the truce.")
 EndFunction
 
 Event OnQuestShutdown()

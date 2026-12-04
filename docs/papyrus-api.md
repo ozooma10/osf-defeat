@@ -77,10 +77,9 @@ hostile `OnSpellCast` callbacks to cover attack misses and `DoCombatSpellApply`.
 Incoming NPC attacks and healing preserve the player's truce.
 
 Anonymous `DamageValue` carries no attacker identity. Such producers, and custom
-attack paths outside these observations, must explicitly call `EndRecoveryTruce`
+attack paths outside these observations, should call `ReportTruceAttack(actor)`
 before their attack. Do not infer player responsibility from damage alone. Only framework-owned faction
-membership is removed; pre-existing membership is preserved. `TRC0` v1 and the
-existing `CPT0` record retain truce and ownership across saves.
+membership is removed; pre-existing membership is preserved. `RecoverPlayerForWithdrawal()` starts the core's 30-second retreat and honors the Fatal re-engagement option at recovery. Use `IsFatalWithdrawalTruce()` to choose the wake-up warning. Generic protected recoveries keep their existing behavior. Call `EndRecoveryTruce` for a peaceful handoff, including jail. The `TRC0` v2 record persists the withdrawal and any ensuing combat. Existing v1 truces load as ordinary truces.
 
 ## Actor reservation checks
 

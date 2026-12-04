@@ -8,11 +8,29 @@
 
 #include "RE/B/BSPointerHandle.h"
 #include "RE/P/ProcessLists.h"
+#include "RE/T/TESDataHandler.h"
 #include "RE/T/TESFaction.h"
+#include "RE/T/TESFile.h"
 #include "REX/W32/KERNEL32.h"
 
 namespace OSFDefeat::Engine
 {
+    bool FatalReengagementEnabled()
+    {
+        // The shipped core is a full master. Resolve its GPOF by file and local ID,
+        // independent of load order and editor-ID retention for gameplay options.
+        if (const auto* data = RE::TESDataHandler::GetSingleton()) {
+            for (const auto* file : data->compiledFileCollection.files) {
+                if (file && _stricmp(file->fileName, "OSFDefeatCore.esm") == 0) {
+                    const auto id = (static_cast<FormID>(file->compileIndex) << 24) | 0x807;
+                    const auto* option = RE::TESForm::LookupByID<RE::BGSGameplayOption>(id);
+                    return option && option->GetIndex() == 1;
+                }
+            }
+        }
+        return false;
+    }
+
     FormID PrimaryWeaponFormID(RE::Actor& a_actor)
     {
         // Proven .244 Papyrus getter, OSF RE engine.animation_graphs, 2026-09-23/24;

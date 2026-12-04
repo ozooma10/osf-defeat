@@ -7,7 +7,7 @@
 namespace OSFDefeat::Defeat
 {
 	bool DefeatActor(RE::Actor* a_victim, RE::Actor* a_aggressor, DefeatCause a_cause = DefeatCause::kScripted);
-	bool RecoverActor(RE::Actor* a_actor, bool a_resumeAI, float a_truceSeconds = 0.0f);
+	bool RecoverActor(RE::Actor* a_actor, bool a_resumeAI, float a_truceSeconds = 0.0f, bool a_withdrawal = false);
 
 	// Fatal exit: the second way a defeat can end. Instead of recovering the actor, the framework
 	// hands back every engine property it borrowed, drops the registry record, lease, capture

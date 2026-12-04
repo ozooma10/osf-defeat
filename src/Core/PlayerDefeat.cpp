@@ -296,7 +296,8 @@ namespace OSFDefeat::PlayerDefeat
             // is disabled. Only IDs cross the worker/game-thread boundary.
             const FormID attackingId = a_ref && a_modifier == RE::ACTOR_VALUE_MODIFIER::kDamage &&
                 a_delta < 0.0f && IsLethalGauge(a_info) ? a_ref->GetFormID() : 0;
-            const bool breakTruce = attackingId && Truce::IsActive(attackingId);
+            const bool breakTruce = attackingId && Truce::IsActive(attackingId) &&
+                !(attackingId == 0x14 && IsPlayerAVOwner(a_owner));
 
             if (a_modifier == RE::ACTOR_VALUE_MODIFIER::kDamage && a_delta < 0.0f && IsLethalGauge(a_info)) {
                 if (IsPlayerAVOwner(a_owner)) {
@@ -318,6 +319,8 @@ namespace OSFDefeat::PlayerDefeat
                             const auto verdict = Eligibility::Explain(player);
                             if (verdict != Eligibility::Verdict::kOk) {
                                 LogPlayerPassthrough(Eligibility::VerdictName(verdict));
+                            } else if (Truce::IsReengagedHit(player->GetFormID(), a_ref)) {
+                                LogPlayerPassthrough("attacked during wounded withdrawal");
                             } else if (ResistWindowActive(player->GetFormID())) {
                                 LogPlayerPassthrough("resist window active (ResistDefeat) - vanilla lethality");
                             } else {

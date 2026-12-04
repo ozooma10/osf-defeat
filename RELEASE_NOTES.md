@@ -22,23 +22,18 @@ save folder, so MO2 profile-local saves lose defeat state on load.
 
 ## Install
 
-The release ships as two MO2 mods. Enable both, and enable `OSFDefeatBasic.esm` in the plugin list.
-
-- **OSF Defeat**: the SFSE plugin, the `OSFDefeat` Papyrus script, default settings, and the
-  built-in down-then-recover consequence.
-- **OSF Defeat - Basic Consequences**: the optional default content pack, `OSFDefeatBasic.esm`
-  and six consequences. Without it, every defeat is a plain eight-second down and recovery.
+Install OSF Defeat and enable its bundled `OSFDefeatCore.esm`. The core includes companion rescue, wounded retreat, robbery and security custody. Additional consequence packs are optional.
 
 Settings live in `SFSE/OSFDefeat/Settings/`. Users can disable or reweight any consequence by
 ID in `SFSE/OSFDefeat/Overrides.json` without editing pack files.
 
 ## What you get
 
-**Player defeat.** A lethal Health hit puts you into a down-state instead of killing you.
-Enemies disengage, you cannot be damaged while down, and combat resumes normally after you stand up.
-Defeat state survives saving and loading, cell changes, and `coc`.
+**Player defeat.** An on-foot lethal Health hit can leave you down while your companion and enemies keep fighting. A companion who reaches you after the fight can help you up at 40% Health. A human attacker can take 10% of your credits (up to 2,500), and security with a qualifying bounty can take you to jail. Wounded withdrawal restores 25% Health and gives you 30 seconds to leave.
 
-**Basic Consequences pack.** Each common aggressor gets a plausible outcome.
+**Fatal re-engagement** is on by default. Attacking during wounded withdrawal ends your truce and makes the next lethal hit in that fight fatal. Defeat protection returns when combat ends. Turn this option off to allow another wounded recovery after attacking.
+
+**Optional Basic Consequences pack.** Installing this extension adds the following encounters.
 
 | Consequence | Aggressor | What happens |
 | --- | --- | --- |
@@ -69,7 +64,7 @@ attackers, and capture or transfer NPCs. See `docs/papyrus-api.md` and `docs/osf
 ## Uninstall
 
 1. Load your save and run `cgf "OSFDefeat.ForceRecoverAll"`.
-2. Save, quit, and disable both mods.
+2. Save, quit, and disable OSF Defeat and any installed consequence packs.
 
 The force-recover call ends any active defeat and strips framework-applied factions, so the
 next save carries no Defeat data.

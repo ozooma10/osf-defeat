@@ -81,7 +81,7 @@ TEST(truce_round_trip_remaps_actor_and_retains_original_deadline) {
     CHECK(Defeat::DefeatActor(&actor,nullptr)); CHECK(Defeat::RecoverActor(&actor,true,30));
     const auto deadline=Truce::Snapshot()[0].expiresAtDay;
     Archive a; CHECK(a.Save()); CHECK(a.records.size()==2);
-    CHECK(a.records[1].type==OSF_PERSISTENCE_FOURCC('T','R','C','0') && a.records[1].version==1);
+    CHECK(a.records[1].type==OSF_PERSISTENCE_FOURCC('T','R','C','0') && a.records[1].version==2);
     Revert(); CHECK(Truce::Snapshot().empty()); a.remap[1]=101; CHECK(a.Load());
     CHECK(Truce::Snapshot().empty()); Drain(); CHECK(Truce::IsActive(101)); CHECK(!Truce::IsActive(1));
     CHECK(Truce::Snapshot()[0].expiresAtDay==deadline); CHECK(Engine::HasCaptiveFactionApplied(remapped));
@@ -99,7 +99,33 @@ TEST(truce_corruption_is_rejected_and_old_save_clears_truce) {
     a.records=original.records; a.records[1].bytes.back()=2; CHECK(!a.Load());
     a.records=original.records; a.missing.insert(1); CHECK(a.Load()); Drain(); CHECK(Truce::Snapshot().empty());
     CHECK(original.Load()); Drain(); CHECK(Truce::IsActive(1));
+    Archive legacy; legacy.records=original.records;
+    legacy.records[1].version=1; legacy.records[1].bytes.pop_back();
+    Revert(); CHECK(legacy.Load()); Drain(); CHECK(Truce::IsActive(1)); CHECK(!Truce::IsWithdrawal(1));
     Archive old; Revert(); CHECK(old.Load()); Drain(); CHECK(Truce::Snapshot().empty());
+}
+TEST(withdrawal_and_reengaged_fight_survive_save_and_load) {
+    Connect();
+    RE::PlayerCharacter player;
+    RE::Actor enemy(1);
+    Add(player); Add(enemy);
+    CHECK(Truce::Begin(player, 30, true));
+    Archive offer; CHECK(offer.Save());
+    Revert(); CHECK(offer.Load()); Drain();
+    CHECK(Truce::IsWithdrawal(player.id));
+    Truce::QueueEndForAttack(player.id, RuntimeMutation::CurrentEpoch());
+    Archive pending; CHECK(pending.Save());
+    Revert(); CHECK(pending.Load()); Drain();
+    player.inCombat = true;
+    Truce::Tick();
+    CHECK(Truce::IsReengagedHit(player.id, &enemy));
+    CHECK(!Engine::HasCaptiveFactionApplied(player));
+    Archive fight; CHECK(fight.Save());
+    Revert(); CHECK(fight.Load()); Drain();
+    CHECK(Truce::IsReengagedHit(player.id, &enemy));
+    player.inCombat = false;
+    Truce::Tick();
+    CHECK(Truce::Snapshot().empty());
 }
 TEST(empty_save_emits_no_records_and_invalid_interfaces_fail) {
     Connect(); Archive a; CHECK(a.Save()); CHECK(a.records.empty());

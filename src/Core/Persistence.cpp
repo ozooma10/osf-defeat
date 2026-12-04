@@ -37,7 +37,7 @@ namespace OSFDefeat::Persistence
         // This record is optional so existing sidecars remain readable. A committed token
         // can outlive actor recovery while a quest finishes payment, custody or equipment cleanup.
         constexpr std::uint32_t kRecAftermathOwner = OSF_PERSISTENCE_FOURCC('O', 'W', 'N', '0');
-        constexpr std::uint32_t kTruceVersion = 1;
+        constexpr std::uint32_t kTruceVersion = 2;
         constexpr std::uint32_t kDefeatedVersion = 1;
         constexpr std::uint32_t kOwnedCaptiveFactionVersion = 1;
         constexpr std::uint32_t kCaptureRelationshipVersion = 1;
@@ -276,7 +276,7 @@ namespace OSFDefeat::Persistence
             for (const auto& record : a_records) {
                 const std::uint8_t owned = record.ownsFaction ? 1 : 0;
                 if (!WriteValue(a_writer, record.actorId) || !WriteValue(a_writer, record.expiresAtDay) ||
-                    !WriteValue(a_writer, owned)) {
+                    !WriteValue(a_writer, owned) || !WriteValue(a_writer, record.phase)) {
                     return false;
                 }
             }
@@ -471,7 +471,7 @@ namespace OSFDefeat::Persistence
             return a_length == 0;
         }
 
-        bool ReadTruces(OSFRecordReaderV1* a_reader, std::uint32_t a_length, LoadedState& a_state)
+        bool ReadTruces(OSFRecordReaderV1* a_reader, std::uint32_t a_version, std::uint32_t a_length, LoadedState& a_state)
         {
             std::uint32_t count{};
             constexpr std::uint32_t kEntrySize = sizeof(FormID) + sizeof(float) + sizeof(std::uint8_t);
@@ -485,6 +485,12 @@ namespace OSFDefeat::Persistence
                 if (!ReadValue(a_reader, a_length, saved) || !ReadValue(a_reader, a_length, record.expiresAtDay) ||
                     !ReadValue(a_reader, a_length, owned) || owned > 1 ||
                     !std::isfinite(record.expiresAtDay) || record.expiresAtDay < 0) {
+                    return false;
+                }
+                if (a_version >= 2 && (!ReadValue(a_reader, a_length, record.phase) ||
+                    record.phase > Truce::Phase::kFighting ||
+                    (record.phase != Truce::Phase::kTruce && saved != 0x14) ||
+                    (record.phase >= Truce::Phase::kEngaging && owned))) {
                     return false;
                 }
                 record.ownsFaction = owned != 0;
@@ -554,8 +560,8 @@ namespace OSFDefeat::Persistence
                             state.aftermathOwner.resize(length);
                             ok = ReadBytes(a_reader, length, state.aftermathOwner.data(), length);
                         }
-                    } else if (type == kRecTruce && version == kTruceVersion) {
-                        ok = ReadTruces(a_reader, length, state);
+                    } else if (type == kRecTruce && (version == 1 || version == kTruceVersion)) {
+                        ok = ReadTruces(a_reader, version, length, state);
                     }
                     if (!ok) {
                         REX::ERROR("[OSFDefeat] corrupt persistence record type {:#010x} version {}", type, version);

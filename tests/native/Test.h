@@ -49,6 +49,7 @@ namespace Test {
     inline RE::Calendar calendar;
     inline RE::BSScript::IVirtualMachine vm;
     inline RE::GameVM gameVM;
+    inline bool fatalReengagement = true;
     inline bool factionAvailable = true, factionApplyWorks = true;
     inline std::map<FormID, FormID> ownedFactions;
     inline std::set<FormID> preexistingFactions;

@@ -48,6 +48,11 @@ def verify(readback):
     for rule in rules:
         assert rule["requiresAcceptance"] and rule["recoveryMode"] == "held" and rule["quest"] in built
         assert rule["conditions"]["cause"] == "health" and rule["domain"] == "onfoot"
+    option = built["OSFDefeatCoreFatalReengagement"]
+    assert option["FormKey"] == "000807:OSFDefeatCore.esm"
+    assert option["Data"] == src["OSFDefeatCoreFatalReengagement"]["Data"]
+    assert option["Data"]["Value1"] == 1 and option["Data"]["Value2"] == 1
+    assert option["FormKey"] in built["OSFDefeatCoreOptions"]["Options"]["GameplayOptions"]
     assert "StartGameEnabled" in built["OSFDefeatCoreRecoveryQuest"]["Data"]["Flags"]
     for name in ("OSFDefeatCoreAssessmentQuest", "OSFDefeatCoreAftermathQuest"):
         assert not built[name]["Data"].get("Flags"), f"{name} must be repeatable"

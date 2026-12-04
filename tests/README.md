@@ -110,8 +110,8 @@ queues and private JSON fixtures. Fixture directories are created uniquely below
 | state | Idempotent/reentrant recovery, fatal exit ownership hand-back and refusals, recovery health fraction, AI ownership, player events, capture/recapture/release, rollback, deferred MoveTo arguments, unresolved cleanup, handoff context. |
 | recovery | Invalid times, minimum delay/time scale, explicit holds, competing leases, extension/release, automatic recovery, player/NPC watchdog discarding a wounded release, missing actors. |
 | events | Registration, removal, slot generations, all six channels, deferred actor resolution, missing VM, clearing subscriptions. |
-| persistence | Real OSFD callback registration, DFT0/CPT0/CAP0/PCF0/TRC0 version 1 round trips, recovery health fraction round trip and corrupt-share fallback, every byte truncation, corrupt counts/flags/times, remapping, failed I/O, deferred/stale/inline loads. |
-| damage | Actual detour logic: lethal clamp, pending latch, write-before-queue ordering, immunity, eligibility/resist/early-boot passthrough, stale saves, imminent hysteresis, NPC gates and recent attacker filtering. |
+| persistence | Real OSFD callback registration, DFT0/CPT0/CAP0/PCF0 version 1 round trips, version 1 truce compatibility and version 2 withdrawal/combat round trips, recovery health fraction round trip and corrupt-share fallback, every byte truncation, corrupt counts/flags/times, remapping, failed I/O, deferred/stale/inline loads. |
+| damage | Actual detour logic: lethal clamp, pending latch, write-before-queue ordering, immunity, fatal re-engagement after breaking withdrawal, restored protection after combat, optional forgiving recovery, eligibility/resist/early-boot passthrough, stale saves, imminent hysteresis, NPC gates and recent attacker filtering. |
 
 The static test target compiles the real `src/Core` implementations. `native/stubs` and
 `Doubles.cpp` replace engine objects, native queues, clocks, VM transport, scene calls and

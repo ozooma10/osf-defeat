@@ -56,7 +56,7 @@ namespace OSFDefeat::Defeat
         return true;
     }
 
-    bool RecoverActor(RE::Actor* a_actor, bool a_resumeAI, float a_truceSeconds)
+    bool RecoverActor(RE::Actor* a_actor, bool a_resumeAI, float a_truceSeconds, bool a_withdrawal)
     {
         std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
         if (!a_actor) {
@@ -70,7 +70,7 @@ namespace OSFDefeat::Defeat
         }
 
         if (!std::isfinite(a_truceSeconds) || a_truceSeconds < 0 ||
-            (a_truceSeconds > 0 && !Truce::Begin(*a_actor, a_truceSeconds))) {
+            (a_truceSeconds > 0 && !Truce::Begin(*a_actor, a_truceSeconds, a_withdrawal))) {
             return false;
         }
         const FormID aggressorId = data->aggressor;

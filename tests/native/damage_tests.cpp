@@ -232,6 +232,73 @@ TEST(recent_attackers_exclude_nonhostile_dead_distant_and_nonactor_sources) {
     Hit(w.player,-1,&w.enemy); Hit(w.player,-100,&w.enemy); w.Drain();
     CHECK(DefeatContext::GetLastPlayerRecentHostileAttackers()==std::vector<RE::Actor*>({&w.enemy}));
 }
+TEST(return_fire_during_withdrawal_restores_vanilla_lethality_even_before_queue_drains) {
+    World w;
+    Hit(w.player, -150, &w.enemy);
+    w.Drain();
+    CHECK(Defeat::IsDefeated(&w.player));
+    CHECK(Defeat::RecoverActor(&w.player, true, 30, true));
+    CHECK(Truce::IsWithdrawal(w.player.id));
+    Hit(w.enemy, -1, &w.player);
+    w.player.health = 25;
+    Hit(w.player, -30, &w.enemy);
+    w.Drain();
+    CHECK(w.player.health == -5);
+    CHECK(!Defeat::IsDefeated(&w.player));
+    CHECK(!Engine::HasCaptiveFactionApplied(w.player));
+}
+
+TEST(reengagement_lasts_through_combat_and_ends_when_the_fight_ends) {
+    World w;
+    CHECK(Truce::Begin(w.player, 30, true));
+    Truce::QueueEndForAttack(w.player.id, RuntimeMutation::CurrentEpoch());
+    w.Drain();
+    w.player.inCombat = true;
+    Truce::Tick();
+    calendar.day += 1;
+    Truce::Tick();
+    CHECK(Truce::IsReengagedHit(w.player.id, nullptr));
+    CHECK(!Truce::End(w.player, true));
+    w.player.inCombat = false;
+    Truce::Tick();
+    Hit(w.player, -150, &w.enemy);
+    w.Drain();
+    CHECK(Defeat::IsDefeated(&w.player));
+}
+
+TEST(expiry_self_damage_and_a_shot_without_a_fight_leave_future_defeats_available) {
+    World w;
+    CHECK(Truce::Begin(w.player, 30, true));
+    Hit(w.player, -1, &w.player); w.Drain();
+    Hit(w.player, -1, &w.enemy); w.Drain();
+    CHECK(Truce::IsWithdrawal(w.player.id));
+    calendar.day = Truce::Snapshot().front().expiresAtDay;
+    Hit(w.enemy, -1, &w.player); w.Drain(); Truce::Tick();
+    CHECK(Truce::Snapshot().empty());
+    CHECK(Truce::Begin(w.player, 30, true));
+    Truce::QueueEndForAttack(w.player.id, RuntimeMutation::CurrentEpoch());
+    w.Drain();
+    CHECK(!Truce::IsReengagedHit(w.player.id, nullptr));
+    calendar.day = Truce::Snapshot().front().expiresAtDay;
+    Truce::Tick();
+    Hit(w.player, -150, &w.enemy); w.Drain();
+    CHECK(Defeat::IsDefeated(&w.player));
+}
+
+TEST(companion_truce_and_forgiving_option_allow_another_recovery_after_attack) {
+    World w;
+    CHECK(Truce::Begin(w.player, 30));
+    Hit(w.enemy, -1, &w.player); w.Drain();
+    Hit(w.player, -150, &w.enemy); w.Drain();
+    CHECK(Defeat::IsDefeated(&w.player));
+    fatalReengagement = false;
+    CHECK(Defeat::RecoverActor(&w.player, true, 30, true));
+    CHECK(!Truce::IsWithdrawal(w.player.id));
+    Hit(w.enemy, -1, &w.player); w.Drain();
+    w.player.health = 25;
+    Hit(w.player, -30, &w.enemy); w.Drain();
+    CHECK(Defeat::IsDefeated(&w.player));
+}
 TEST(outgoing_damage_breaks_truce_after_engine_write_and_obeys_load_epoch) {
     RE::Actor attacker(1), victim(2); Add(attacker); Add(victim);
     CHECK(Defeat::DefeatActor(&attacker,nullptr)); CHECK(Defeat::RecoverActor(&attacker,true,30));
