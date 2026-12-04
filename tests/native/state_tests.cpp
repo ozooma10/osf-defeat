@@ -81,7 +81,7 @@ TEST(transfer_validates_vm_and_packs_player_target_at_dispatch_time) {
     gameVM.vm=nullptr; CHECK(!Capture::TransferCaptive(&actor,&player)); gameVM.vm=&vm;
     vm.handles.available=false; CHECK(!Capture::TransferCaptive(&actor,&player)); vm.handles.available=true;
     vm.accept=false; CHECK(!Capture::TransferCaptive(&actor,&player)); vm.accept=true;
-    CHECK(Capture::TransferCaptive(&actor,&player)); CHECK(vm.calls.back().name=="ObjectReference.MoveTo");
+    CHECK(Capture::TransferCaptive(&actor,&player)); CHECK(vm.calls.back().script=="ObjectReference" && vm.calls.back().name=="MoveTo");
     RE::BSScrapArray<RE::BSScript::Variable> args; CHECK(vm.calls.back().args(args)); CHECK(args.size()==6);
     CHECK(std::any_cast<RE::TESObjectREFR*>(args[0].value)==&player); CHECK(std::any_cast<bool>(args[4].value));
     CHECK(!std::any_cast<bool>(args[5].value)); RE::PlayerCharacter::instance=nullptr; CHECK(!vm.calls.back().args(args));

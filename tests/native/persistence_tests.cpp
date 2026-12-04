@@ -208,6 +208,31 @@ TEST(revert_invalidates_pending_load_and_resets_session_state) {
     Revert(); CHECK(Eligibility::IsEnabled()); CHECK(DefeatContext::GetLastPlayerConsequenceId().empty());
     Events::BroadcastPlayerDefeated(); CHECK(vm.calls.empty()); CHECK(resetCalls>=1);
 }
+TEST(switch_saves_releases_listeners_and_preserves_new_load_registrations) {
+    Connect();
+    auto oldReceiver = std::make_shared<RE::BSScript::Object>();
+    const auto oldToken = Events::RegisterPlayerRecovered(oldReceiver, "OldRecovery");
+    CHECK(oldToken != 0);
+    std::weak_ptr<RE::BSScript::Object> retired = oldReceiver;
+    oldReceiver.reset();
+    CHECK(retired.expired());
+
+    client.revert(client.context);
+    // The next save can reuse a handle and register before the first recovery tick.
+    auto receiver = std::make_shared<RE::BSScript::Object>();
+    receiver->type->name = "OSFDefeatCoreRecovery";
+    const auto token = Events::RegisterPlayerRecovered(receiver, "OnNativeRecovery");
+    CHECK(token != 0 && token != oldToken);
+    Drain();
+    CHECK(!Events::UnregisterPlayerRecovered(oldToken));
+    Events::BroadcastPlayerRecovered();
+    CHECK(vm.calls.size() == 1);
+    if (vm.calls.size() == 1) {
+        CHECK(vm.calls[0].handle == receiver->GetHandle());
+        CHECK(vm.calls[0].script == "OSFDefeatCoreRecovery" && vm.calls[0].name == "OnNativeRecovery");
+    }
+    CHECK(Events::UnregisterPlayerRecovered(token));
+}
 TEST(inline_queue_cannot_apply_load_before_main_update_and_long_lease_id_round_trip) {
     Connect(); RE::Actor actor(1); Seed(actor); DefeatRegistry::Get(1)->SetLeaseHolderId(std::string(400,'x'));
     Archive a; CHECK(a.Save()); Revert(); RE::BSService::TaskQueue::GetSingleton()->inlineTasks=true;

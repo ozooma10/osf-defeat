@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "Core/Events.h"
+#include "Core/RuntimeMutation.h"
 
 #include "RE/B/BSScriptUtil.h"
 #include "RE/G/GameVM.h"
@@ -26,13 +27,22 @@ namespace OSFDefeat::Events
         public:
             Token Add(const Receiver& a_receiver, std::string_view a_fn)
             {
-                if (!a_receiver.get() || a_fn.empty()) {
+                const auto epoch = RuntimeMutation::CurrentEpoch();
+                if (!a_receiver || !a_receiver->type || !a_receiver->handlePolicy || a_fn.empty()) {
                     return 0;
                 }
-                std::unique_lock lock{ _lock };
+                const auto handle = a_receiver->GetHandle();
+                if (!handle || handle == a_receiver->handlePolicy->EmptyHandle() || a_receiver->type->name.empty()) {
+                    return 0;
+                }
+                std::scoped_lock lock{ RuntimeMutation::Mutex() };
+                if (!RuntimeMutation::IsCurrent(epoch)) {
+                    return 0;
+                }
+                Entry entry{ NextGen(), handle, a_receiver->type->name.c_str(), std::string(a_fn) };
                 for (std::uint16_t slot = 0; slot < _slots.size(); ++slot) {
                     if (_slots[slot].generation == 0) {
-                        _slots[slot] = Entry{ NextGen(), a_receiver, RE::BSFixedString{ a_fn } };
+                        _slots[slot] = std::move(entry);
                         return MakeToken(_slots[slot].generation, slot);
                     }
                 }
@@ -40,7 +50,7 @@ namespace OSFDefeat::Events
                     return 0;
                 }
                 const auto slot = static_cast<std::uint16_t>(_slots.size());
-                _slots.push_back(Entry{ NextGen(), a_receiver, RE::BSFixedString{ a_fn } });
+                _slots.push_back(std::move(entry));
                 return MakeToken(_slots[slot].generation, slot);
             }
 
@@ -51,7 +61,7 @@ namespace OSFDefeat::Events
                 }
                 const auto slot = static_cast<std::uint16_t>(a_token & 0xFFFF);
                 const auto gen = static_cast<std::uint16_t>((a_token >> 16) & 0xFFFF);
-                std::unique_lock lock{ _lock };
+                std::scoped_lock lock{ RuntimeMutation::Mutex() };
                 if (slot >= _slots.size() || _slots[slot].generation != gen) {
                     return false;
                 }
@@ -61,13 +71,11 @@ namespace OSFDefeat::Events
 
             void Dispatch(const ArgsBuilder& a_args)
             {
+                std::scoped_lock lock{ RuntimeMutation::Mutex() };
                 std::vector<Entry> targets;
-                {
-                    std::unique_lock lock{ _lock };
-                    for (const auto& entry : _slots) {
-                        if (entry.generation != 0) {
-                            targets.push_back(entry);
-                        }
+                for (const auto& entry : _slots) {
+                    if (entry.generation != 0) {
+                        targets.push_back(entry);
                     }
                 }
                 if (targets.empty()) {
@@ -78,24 +86,23 @@ namespace OSFDefeat::Events
                     return;
                 }
                 const RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> noCallback{};
-                for (auto& target : targets) {
-                    vm->DispatchMethodCall(target.receiver, target.fn, a_args, noCallback, 0);
+                for (const auto& target : targets) {
+                    vm->DispatchMethodCall(target.handle, target.script.c_str(), target.fn.c_str(), a_args, noCallback, 0);
                 }
             }
 
             void Clear()
             {
-                std::unique_lock lock{ _lock };
                 _slots.clear();
-                _nextGen = 1;
             }
 
         private:
             struct Entry
             {
-                std::uint16_t     generation = 0;  // 0 = empty slot
-                Receiver          receiver;
-                RE::BSFixedString fn;
+                std::uint16_t generation = 0;  // 0 = empty slot
+                std::uint64_t handle{};
+                std::string script;
+                std::string fn;
             };
 
             std::uint16_t NextGen()
@@ -109,7 +116,6 @@ namespace OSFDefeat::Events
                 return (static_cast<Token>(a_gen) << 16) | a_slot;
             }
 
-            std::mutex         _lock;
             std::vector<Entry> _slots;
             std::uint16_t      _nextGen = 1;
         };
@@ -162,6 +168,7 @@ namespace OSFDefeat::Events
 
     void Clear()
     {
+        std::scoped_lock lock{ RuntimeMutation::Mutex() };
         g_playerDefeated.Clear();
         g_playerRecovered.Clear();
         g_playerConsequenceStarted.Clear();

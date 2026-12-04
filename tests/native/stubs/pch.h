@@ -127,27 +127,33 @@ namespace RE {
         };
     }
     namespace BSScript {
-        class Object {};
+        struct HandlePolicy {
+            bool available = true;
+            std::uint64_t GetHandleForObject(int, const void*) const { return available ? 1 : 0; }
+            std::uint64_t EmptyHandle() const { return 0; }
+        };
+        struct ObjectTypeInfo { BSFixedString name{"TestListener"}; };
+        class Object {
+        public:
+            static inline HandlePolicy defaultPolicy;
+            HandlePolicy* handlePolicy = &defaultPolicy;
+            BSTSmartPointer<ObjectTypeInfo> type = std::make_shared<ObjectTypeInfo>();
+            std::uint64_t handle = 1;
+            std::uint64_t GetHandle() const { return handle; }
+        };
         class IStackCallbackFunctor {};
         struct Variable { std::any value; };
         template<class T> void PackVariable(Variable& out, T value) { out.value = value; }
         template<class T> int GetVMTypeID() { return 1; }
         using Args = std::function<bool(BSScrapArray<Variable>&)>;
         struct IVirtualMachine {
-            struct Handles {
-                bool available = true;
-                std::uint64_t GetHandleForObject(int, const void*) const { return available ? 1 : 0; }
-                std::uint64_t EmptyHandle() const { return 0; }
-            } handles;
-            struct Call { std::string name; Args args; };
+            HandlePolicy handles;
+            struct Call { std::string name; Args args; std::string script; std::uint64_t handle; };
             bool accept = true;
             std::vector<Call> calls;
-            Handles& GetObjectHandlePolicy() { return handles; }
-            template<class C> bool DispatchMethodCall(const BSTSmartPointer<Object>&, const BSFixedString& name, Args args, const C&, int) {
-                if (accept) calls.push_back({name, std::move(args)}); return accept;
-            }
-            template<class C> bool DispatchMethodCall(std::uint64_t, const char* type, const char* name, Args args, const C&, int) {
-                if (accept) calls.push_back({std::string(type) + "." + name, std::move(args)}); return accept;
+            HandlePolicy& GetObjectHandlePolicy() { return handles; }
+            template<class C> bool DispatchMethodCall(std::uint64_t handle, const BSFixedString& type, const BSFixedString& name, Args args, const C&, int) {
+                if (accept) calls.push_back({name, std::move(args), type, handle}); return accept;
             }
         };
     }

@@ -590,6 +590,9 @@ namespace OSFDefeat::Persistence
         {
             std::scoped_lock stateLock{ RuntimeMutation::Mutex() };
             g_pendingEpoch = RuntimeMutation::AdvanceEpoch();
+            // Listeners hold only handles and names. Retire them before the incoming
+            // save's Papyrus scripts can register again on player load.
+            Events::Clear();
             g_pendingLoad.reset();
             g_pendingRevert = true;
         }
@@ -605,9 +608,6 @@ namespace OSFDefeat::Persistence
         }
         if (g_pendingRevert) {
             g_pendingRevert = false;
-            // Events owns VM smart pointers and must be cleared here, never from the persistence
-            // callback thread. The rest closes every session-scoped state seam before Load applies.
-            Events::Clear();
             Defeat::ResetRuntimeState();
             Engine::ResetRuntimeState();
             Capture::Clear();
