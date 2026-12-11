@@ -22,8 +22,6 @@
 #include "Core/Eligibility.h"
 #include "Engine/Engine.h"
 
-#include <array>
-#include <cstring>
 #include <optional>
 #include <variant>
 #ifdef OSF_DEFEAT_TESTING
@@ -561,8 +559,6 @@ namespace OSFDefeat::Papyrus
         using VM = RE::BSScript::IVirtualMachine;
 
         constexpr std::ptrdiff_t kBindCallOffset = 0x802;
-        constexpr std::array<std::uint8_t, 3> kBindBefore{ 0x49, 0x8B, 0xCD };  // mov rcx, r13
-        constexpr std::array<std::uint8_t, 3> kBindAfter{ 0x48, 0x83, 0x3D };   // cmp qword ptr [rip+...], 0
 
         using BindHook = REL::THook<void(VM**)>;
 
@@ -670,13 +666,6 @@ namespace OSFDefeat::Papyrus
         auto& hook = BindHookSlot();
         if (hook) {
             return hook->GetEnabled();
-        }
-        const auto* const site = reinterpret_cast<const std::uint8_t*>(RE::ID::GameVM::Ctor.address() + kBindCallOffset);
-        if (std::memcmp(site - kBindBefore.size(), kBindBefore.data(), kBindBefore.size()) != 0 ||
-            *site != 0xE8 ||
-            std::memcmp(site + 5, kBindAfter.data(), kBindAfter.size()) != 0) {
-            REX::ERROR("[OSFDefeat] GameVM::Ctor+0x{:X} bind site mismatch; Papyrus API not bound", kBindCallOffset);
-            return false;
         }
         hook.emplace("OSFDefeat::Papyrus::Bind", RE::ID::GameVM::Ctor, kBindCallOffset, &BindEverythingToScript);
         if (!hook->Init() || !hook->Enable()) {
