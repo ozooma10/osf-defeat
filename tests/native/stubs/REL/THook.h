@@ -7,6 +7,7 @@ namespace REL {
         EHookType GetType() const { return EHookType::CALL5; }
         bool Init() { throw std::runtime_error("Hook installation is not an offline test"); }
         bool Enable() { return false; }
+        bool GetEnabled() const { return false; }
         void operator()() {}
     };
 }

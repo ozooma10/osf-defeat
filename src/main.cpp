@@ -31,7 +31,6 @@ namespace
             OSFDefeat::PlayerDefeat::Install();
             OSFDefeat::AttackEvents::Install();
             OSFDefeat::Reattach::Install();
-            OSFDefeat::Papyrus::Register();
         } else if (a_msg->type == SFSE::MessagingInterface::kPostPostDataLoad) {
             // OSF Animation marks its native scene API ready at kPostDataLoad; cache it once in
             // the following phase, after its initialization phase completes.
@@ -44,6 +43,7 @@ SFSE_PLUGIN_LOAD(const SFSE::LoadInterface* a_sfse)
 {
     SFSE::Init(a_sfse, { .trampoline = true, .trampolineSize = 1024 });
 
+    OSFDefeat::Papyrus::Install();
     if (const auto* const messaging = SFSE::GetMessagingInterface()) {
         messaging->RegisterListener(OnMessage);
     }

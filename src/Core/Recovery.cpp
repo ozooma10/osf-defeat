@@ -11,6 +11,7 @@
 #include "Core/Persistence.h"
 #include "Core/RuntimeMutation.h"
 #include "Core/Truce.h"
+#include "REL/FHookStore.h"
 #include "REL/THook.h"
 
 #ifdef OSF_DEFEAT_TESTING
@@ -24,12 +25,18 @@ namespace OSFDefeat::Recovery
         constexpr REL::ID kMainLoopID{ 99488 };
         constexpr std::ptrdiff_t kMainUpdateCallOffset = 0x2D6;
         constexpr auto kTickInterval = std::chrono::milliseconds{ 500 };
-        std::optional<REL::THook<void()>> g_updateHook;
+        using UpdateHook = REL::THook<void()>;
+        std::optional<UpdateHook>& UpdateHookSlot()
+        {
+            (void)REL::FHookStore::GetSingleton();
+            static std::optional<UpdateHook> hook;
+            return hook;
+        }
         std::chrono::steady_clock::time_point g_nextTick;
 
         void Update()
         {
-            (*g_updateHook)();
+            (*UpdateHookSlot())();
             const auto now = std::chrono::steady_clock::now();
             if (now >= g_nextTick) {
                 g_nextTick = now + kTickInterval;
@@ -50,12 +57,17 @@ namespace OSFDefeat::Recovery
 
     bool Install()
     {
+        auto& hook = UpdateHookSlot();
+        if (hook) {
+            return hook->GetEnabled();
+        }
         // Same post-Main-update seam used by OSF Animation (native callee 99406).
         // THook chains the installed target, including another plugin's existing hook.
-        g_updateHook.emplace("[OSFDefeat] Recovery::MainUpdate", kMainLoopID, kMainUpdateCallOffset, &Update);
-        const auto type = g_updateHook->GetType();
+        hook.emplace("[OSFDefeat] Recovery::MainUpdate", kMainLoopID, kMainUpdateCallOffset, &Update);
+        const auto type = hook->GetType();
         if ((type != REL::EHookType::CALL5 && type != REL::EHookType::CALL6) ||
-            !g_updateHook->Init() || !g_updateHook->Enable()) {
+            !hook->Init() || !hook->Enable()) {
+            hook.reset();
             REX::ERROR("[OSFDefeat] recovery update hook could not be installed at 99488+0x{:X}", kMainUpdateCallOffset);
             return false;
         }

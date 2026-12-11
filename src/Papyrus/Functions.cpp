@@ -3,8 +3,9 @@
 #include "Papyrus/Functions.h"
 
 #include "RE/B/BSScriptUtil.h"
-#include "RE/G/GameVM.h"
 #include "RE/I/IVirtualMachine.h"
+#include "REL/FHookStore.h"
+#include "REL/THook.h"
 
 #include "Core/Capture.h"
 #include "Core/Config.h"
@@ -21,6 +22,9 @@
 #include "Core/Eligibility.h"
 #include "Engine/Engine.h"
 
+#include <array>
+#include <cstring>
+#include <optional>
 #include <variant>
 #ifdef OSF_DEFEAT_TESTING
 #include "AcceptanceTests.h"
@@ -554,95 +558,133 @@ namespace OSFDefeat::Papyrus
             Config::Reload();
             Consequence::Reload();
         }
-    }
+        using VM = RE::BSScript::IVirtualMachine;
 
-    void Register()
-    {
-        const auto* const gameVM = RE::GameVM::GetSingleton();
-        auto* const vm = gameVM ? gameVM->GetVM() : nullptr;
-        if (!vm) {
-            REX::WARN("[OSFDefeat] Papyrus VM not ready - API not bound");
-            return;
+        constexpr std::ptrdiff_t kBindCallOffset = 0x802;
+        constexpr std::array<std::uint8_t, 3> kBindBefore{ 0x49, 0x8B, 0xCD };  // mov rcx, r13
+        constexpr std::array<std::uint8_t, 3> kBindAfter{ 0x48, 0x83, 0x3D };   // cmp qword ptr [rip+...], 0
+
+        using BindHook = REL::THook<void(VM**)>;
+
+        std::optional<BindHook>& BindHookSlot()
+        {
+            (void)REL::FHookStore::GetSingleton();
+            static std::optional<BindHook> hook;
+            return hook;
         }
 
-        constexpr std::string_view kClass = "OSFDefeat";
-        vm->BindNativeMethod(kClass, "DefeatActor", &DefeatActor, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RecoverActor", &RecoverActor, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RecoverActorWithTruce", &RecoverActorWithTruce, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "KillDefeatedActor", &KillDefeatedActor, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "SetRecoveryHealthFraction", &SetRecoveryHealthFraction, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetRecoveryHealthFraction", &GetRecoveryHealthFraction, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RecoverPlayerForWithdrawal", &RecoverPlayerForWithdrawal, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsFatalWithdrawalTruce", &IsFatalWithdrawalTruce, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ReportTruceAttack", &ReportTruceAttack, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "EndRecoveryTruce", &EndRecoveryTruce, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsRecoveryTruceActive", &IsRecoveryTruceActive, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerEquippedWeapon", &GetLastPlayerEquippedWeapon, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "HasQuestAlias", &HasQuestAlias, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsSingleInventoryItemUnreserved", &IsSingleInventoryItemUnreserved, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "HasProtectionOverride", &HasProtectionOverride, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "SuspendActorAI", &SuspendActorAI, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ResumeActorAI", &ResumeActorAI, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsDefeated", &IsDefeated, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsActorAISuspended", &IsActorAISuspended, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ClassifyActor", &ClassifyActor, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsNonFlesh", &IsNonFlesh, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsHostile", &IsHostile, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetDefeated", &GetDefeated, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "DisableProcessing", &DisableProcessing, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsProcessingDisabled", &IsProcessingDisabled, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RegisterForPlayerDefeated", &RegisterForPlayerDefeated, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "UnregisterForPlayerDefeated", &UnregisterForPlayerDefeated, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RegisterForPlayerRecovered", &RegisterForPlayerRecovered, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "UnregisterForPlayerRecovered", &UnregisterForPlayerRecovered, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RegisterForPlayerConsequenceStarted", &RegisterForPlayerConsequenceStarted, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "UnregisterForPlayerConsequenceStarted", &UnregisterForPlayerConsequenceStarted, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RegisterForActorDefeated", &RegisterForActorDefeated, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "UnregisterForActorDefeated", &UnregisterForActorDefeated, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RegisterForActorRecovered", &RegisterForActorRecovered, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "UnregisterForActorRecovered", &UnregisterForActorRecovered, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetPlayerAssessmentToken", &GetPlayerAssessmentToken, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ResolvePlayerAssessment", &ResolvePlayerAssessment, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetPlayerConsequenceOffer", &GetPlayerConsequenceOffer, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "AcceptPlayerConsequence", &AcceptPlayerConsequence, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "DeclinePlayerConsequence", &DeclinePlayerConsequence, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsPlayerConsequenceOwner", &IsPlayerConsequenceOwner, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "CanActInAftermath", &CanActInAftermath, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "WasLastPlayerAggressorHostile", &WasLastPlayerAggressorHostile, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerAggressor", &GetLastPlayerAggressor, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceId", &GetLastPlayerConsequenceId, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceDisplayName", &GetLastPlayerConsequenceDisplayName, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerConsequenceQuest", &GetLastPlayerConsequenceQuest, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerAutoRecoveryDelaySeconds", &GetLastPlayerAutoRecoveryDelaySeconds, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsLastPlayerRecoveryHeld", &IsLastPlayerRecoveryHeld, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerRecentHostileAttackers", &GetLastPlayerRecentHostileAttackers, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ScheduleAutomaticRecovery", &ScheduleAutomaticRecovery, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "HoldRecovery", &HoldRecovery, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetAutomaticRecoverySecondsRemaining", &GetAutomaticRecoverySecondsRemaining, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "AcquireDefeatLease", &AcquireDefeatLease, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ReleaseDefeatLease", &ReleaseDefeatLease, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetDefeatLeaseHolder", &GetDefeatLeaseHolder, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ForceRecoverAll", &ForceRecoverAll, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetDefeatCause", &GetDefeatCause, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetLastPlayerDefeatCause", &GetLastPlayerDefeatCause, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ResistDefeat", &ResistDefeat, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsResistingDefeat", &IsResistingDefeat, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RegisterForPlayerDefeatImminent", &RegisterForPlayerDefeatImminent, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "UnregisterForPlayerDefeatImminent", &UnregisterForPlayerDefeatImminent, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ApplyCaptiveFaction", &ApplyCaptiveFaction, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "RemoveCaptiveFaction", &RemoveCaptiveFaction, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsCaptiveFactionApplied", &IsCaptiveFactionApplied, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "CaptureActor", &CaptureActor, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ReleaseCaptive", &ReleaseCaptive, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "TransferCaptive", &TransferCaptive, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "IsCaptive", &IsCaptive, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetCaptor", &GetCaptor, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "GetCaptives", &GetCaptives, std::nullopt, false);
-        vm->BindNativeMethod(kClass, "ReloadJSON", &ReloadJSON, std::nullopt, false);
+        void Bind(VM& vm)
+        {
+            constexpr std::string_view kClass = "OSFDefeat";
+            vm.BindNativeMethod(kClass, "DefeatActor", &DefeatActor, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RecoverActor", &RecoverActor, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RecoverActorWithTruce", &RecoverActorWithTruce, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "KillDefeatedActor", &KillDefeatedActor, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "SetRecoveryHealthFraction", &SetRecoveryHealthFraction, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetRecoveryHealthFraction", &GetRecoveryHealthFraction, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RecoverPlayerForWithdrawal", &RecoverPlayerForWithdrawal, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsFatalWithdrawalTruce", &IsFatalWithdrawalTruce, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ReportTruceAttack", &ReportTruceAttack, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "EndRecoveryTruce", &EndRecoveryTruce, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsRecoveryTruceActive", &IsRecoveryTruceActive, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerEquippedWeapon", &GetLastPlayerEquippedWeapon, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "HasQuestAlias", &HasQuestAlias, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsSingleInventoryItemUnreserved", &IsSingleInventoryItemUnreserved, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "HasProtectionOverride", &HasProtectionOverride, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "SuspendActorAI", &SuspendActorAI, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ResumeActorAI", &ResumeActorAI, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsDefeated", &IsDefeated, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsActorAISuspended", &IsActorAISuspended, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ClassifyActor", &ClassifyActor, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsNonFlesh", &IsNonFlesh, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsHostile", &IsHostile, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetDefeated", &GetDefeated, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "DisableProcessing", &DisableProcessing, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsProcessingDisabled", &IsProcessingDisabled, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RegisterForPlayerDefeated", &RegisterForPlayerDefeated, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "UnregisterForPlayerDefeated", &UnregisterForPlayerDefeated, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RegisterForPlayerRecovered", &RegisterForPlayerRecovered, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "UnregisterForPlayerRecovered", &UnregisterForPlayerRecovered, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RegisterForPlayerConsequenceStarted", &RegisterForPlayerConsequenceStarted, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "UnregisterForPlayerConsequenceStarted", &UnregisterForPlayerConsequenceStarted, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RegisterForActorDefeated", &RegisterForActorDefeated, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "UnregisterForActorDefeated", &UnregisterForActorDefeated, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RegisterForActorRecovered", &RegisterForActorRecovered, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "UnregisterForActorRecovered", &UnregisterForActorRecovered, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetPlayerAssessmentToken", &GetPlayerAssessmentToken, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ResolvePlayerAssessment", &ResolvePlayerAssessment, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetPlayerConsequenceOffer", &GetPlayerConsequenceOffer, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "AcceptPlayerConsequence", &AcceptPlayerConsequence, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "DeclinePlayerConsequence", &DeclinePlayerConsequence, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsPlayerConsequenceOwner", &IsPlayerConsequenceOwner, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "CanActInAftermath", &CanActInAftermath, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "WasLastPlayerAggressorHostile", &WasLastPlayerAggressorHostile, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerAggressor", &GetLastPlayerAggressor, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerConsequenceId", &GetLastPlayerConsequenceId, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerConsequenceDisplayName", &GetLastPlayerConsequenceDisplayName, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerConsequenceQuest", &GetLastPlayerConsequenceQuest, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerAutoRecoveryDelaySeconds", &GetLastPlayerAutoRecoveryDelaySeconds, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsLastPlayerRecoveryHeld", &IsLastPlayerRecoveryHeld, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerRecentHostileAttackers", &GetLastPlayerRecentHostileAttackers, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ScheduleAutomaticRecovery", &ScheduleAutomaticRecovery, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "HoldRecovery", &HoldRecovery, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetAutomaticRecoverySecondsRemaining", &GetAutomaticRecoverySecondsRemaining, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "AcquireDefeatLease", &AcquireDefeatLease, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ReleaseDefeatLease", &ReleaseDefeatLease, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetDefeatLeaseHolder", &GetDefeatLeaseHolder, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ForceRecoverAll", &ForceRecoverAll, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetDefeatCause", &GetDefeatCause, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetLastPlayerDefeatCause", &GetLastPlayerDefeatCause, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ResistDefeat", &ResistDefeat, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsResistingDefeat", &IsResistingDefeat, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RegisterForPlayerDefeatImminent", &RegisterForPlayerDefeatImminent, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "UnregisterForPlayerDefeatImminent", &UnregisterForPlayerDefeatImminent, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ApplyCaptiveFaction", &ApplyCaptiveFaction, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "RemoveCaptiveFaction", &RemoveCaptiveFaction, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsCaptiveFactionApplied", &IsCaptiveFactionApplied, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "CaptureActor", &CaptureActor, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ReleaseCaptive", &ReleaseCaptive, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "TransferCaptive", &TransferCaptive, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "IsCaptive", &IsCaptive, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetCaptor", &GetCaptor, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "GetCaptives", &GetCaptives, std::nullopt, false);
+            vm.BindNativeMethod(kClass, "ReloadJSON", &ReloadJSON, std::nullopt, false);
 
 #ifdef OSF_DEFEAT_TESTING
-        RuntimeTests::Acceptance::Bind(*vm);
+            RuntimeTests::Acceptance::Bind(vm);
 #endif
-        REX::INFO("[OSFDefeat] Papyrus API bound");
+            REX::INFO("[OSFDefeat] Papyrus API bound");
+        }
+
+        void BindEverythingToScript(VM** a_vm)
+        {
+            (*BindHookSlot())(a_vm);
+            if (a_vm && *a_vm) {
+                Bind(**a_vm);
+            }
+        }
+    }
+
+    bool Install()
+    {
+        auto& hook = BindHookSlot();
+        if (hook) {
+            return hook->GetEnabled();
+        }
+        const auto* const site = reinterpret_cast<const std::uint8_t*>(RE::ID::GameVM::Ctor.address() + kBindCallOffset);
+        if (std::memcmp(site - kBindBefore.size(), kBindBefore.data(), kBindBefore.size()) != 0 ||
+            *site != 0xE8 ||
+            std::memcmp(site + 5, kBindAfter.data(), kBindAfter.size()) != 0) {
+            REX::ERROR("[OSFDefeat] GameVM::Ctor+0x{:X} bind site mismatch; Papyrus API not bound", kBindCallOffset);
+            return false;
+        }
+        hook.emplace("OSFDefeat::Papyrus::Bind", RE::ID::GameVM::Ctor, kBindCallOffset, &BindEverythingToScript);
+        if (!hook->Init() || !hook->Enable()) {
+            hook.reset();
+            REX::ERROR("[OSFDefeat] failed to install Papyrus bind hook");
+            return false;
+        }
+        REX::INFO("[OSFDefeat] Papyrus natives will bind from GameVM::Ctor");
+        return true;
     }
 }

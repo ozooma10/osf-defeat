@@ -2,5 +2,5 @@
 
 namespace OSFDefeat::Papyrus
 {
-	void Register();
+	bool Install();
 }
